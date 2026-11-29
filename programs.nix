@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 {
   programs.fzf.enable = true;
@@ -10,6 +10,11 @@
   };
 
   home.shellAliases.docker = "podman";
+
+  xdg.configFile."systemd/user/sockets.target.wants/podman.socket" =
+    lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+      source = "${pkgs.podman}/share/systemd/user/podman.socket";
+    };
 
   home.packages = with pkgs; [
     nodejs
