@@ -18,10 +18,10 @@ PanelWindow {
     readonly property int islandSpacing: 8
     readonly property int reservedTopHeight: islandMargin + compactIslandHeight
     readonly property bool menuOpen: centerIsland.expanded
-    readonly property bool soundOpen: statusIsland.expanded
-    readonly property bool overlayOpen: menuOpen || soundOpen
+    readonly property bool rightOpen: statusIsland.expanded
+    readonly property bool overlayOpen: menuOpen || rightOpen
 
-    onSoundOpenChanged: if (soundOpen && centerIsland.expanded) centerIsland.close()
+    onRightOpenChanged: if (rightOpen && menuOpen) centerIsland.close()
     readonly property bool menuNeedsKeyboardFocus: centerIsland.keyboardFocusRequired
 
     Binding {
@@ -37,7 +37,7 @@ PanelWindow {
     }
 
     function closeMenus() {
-        statusIsland.expanded = false
+        statusIsland.close()
         centerIsland.close()
     }
 
@@ -166,7 +166,7 @@ PanelWindow {
 
     onMenuOpenChanged: {
         if (menuOpen)
-            statusIsland.expanded = false
+            statusIsland.close()
         grabKeyboard()
     }
     function grabKeyboard() {
@@ -187,8 +187,9 @@ PanelWindow {
     color: Theme.Colors.transparent
     WlrLayershell.keyboardFocus: Services.Capture.ownsInput ? WlrKeyboardFocus.None
         : menuNeedsKeyboardFocus ? WlrKeyboardFocus.Exclusive
-        : statusIsland.menuOpen || soundOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
-    readonly property bool showsAboveApps: centerIsland.raised || statusIsland.raised || centerIsland.notificationVisible || Services.Capture.recording
+        : statusIsland.menuOpen || rightOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    readonly property bool showsAboveApps: centerIsland.raised || statusIsland.raised
+        || centerIsland.notificationVisible || Services.Capture.recording
     WlrLayershell.layer: showsAboveApps ? WlrLayer.Overlay : WlrLayer.Bottom
 
     PanelWindow {
@@ -210,6 +211,7 @@ PanelWindow {
     mask: Region {
         item: root.overlayOpen ? root.contentItem : workspaceIsland
         Region { item: statusIsland }
+        Region { item: pomodoroIsland.shown ? pomodoroIsland : null }
         Region { item: centerIsland }
         Region { item: recordingStopIsland.visible ? recordingStopIsland : null }
         Region { item: mediaIsland.visible ? mediaIsland : null }
@@ -305,8 +307,8 @@ PanelWindow {
                     || containsBarPoint(inputIsland, position)
                 if (centerIsland.expanded && !onCenterGroup)
                     centerIsland.close()
-                if (root.soundOpen && !containsBarPoint(statusIsland, position))
-                    statusIsland.expanded = false
+                if (root.rightOpen && !containsBarPoint(statusIsland, position))
+                    statusIsland.close()
             }
         }
 
@@ -325,20 +327,36 @@ PanelWindow {
         }
 
         Components.IslandGoo {
-            id: statusGoo
+            id: rightGoo
             target: statusIsland
+            leadingOuter: pomodoroIsland
             shaderSource: centerGoo
+            z: statusIsland.raised ? 1 : 0
         }
 
         BarComponents.StatusIsland {
             id: statusIsland
-            bare: statusGoo.ready
+            bare: rightGoo.ready
+            z: rightGoo.z
             anchors.right: parent.right
             islandHeight: root.compactIslandHeight
             availableWidth: Math.max(0, parent.width - root.islandSpacing
                 - Math.max(centerIsland.x + centerIsland.width,
                     recordingStopIsland.visible ? recordingStopIsland.x + recordingStopIsland.width : 0,
                     inputIsland.visible ? inputIsland.x + inputIsland.width : 0))
+        }
+
+        BarComponents.PomodoroIsland {
+            id: pomodoroIsland
+            bare: rightGoo.ready
+            anchors.right: statusIsland.left
+            anchors.rightMargin: offset
+            clearness: statusIsland.clearness
+            gap: root.islandSpacing
+            height: root.compactIslandHeight
+            merged: statusIsland.satellitesMerged
+            onControlsRequested: statusIsland.openPomodoro()
+            z: rightGoo.z
         }
 
         Components.IslandGoo {
@@ -354,7 +372,7 @@ PanelWindow {
             id: centerIsland
             bare: centerGoo.ready
             anchors.horizontalCenter: parent.horizontalCenter
-            volumeShownElsewhere: statusIsland.expanded
+            volumeShownElsewhere: statusIsland.soundOpen
             availableHeight: Math.min(560, Math.max(144, root.height - root.islandMargin * 2))
         }
 

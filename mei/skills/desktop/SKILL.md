@@ -11,7 +11,8 @@ description: Control the user's Linux desktop (Hyprland and the Quickshell deskt
 - Shell commands: run `quickshell ipc show`. Use these targets:
   `dashboard`, `overview`, `wallpaper`, `theme`, `notifications`, `pomodoro`,
   `capture`, `screenshotEditor`, `lock`, `dock` (open apps; `activate <appId>`
-  focuses or cycles one), `status` (background tray apps, sound view), `sound`
+  focuses or cycles one), `status` (background tray apps, sound view, and
+  `showPomodoro` / `hidePomodoro` for timer controls), `sound`
   (output, input and app volume, audio devices), `windowSwitcher` (the
   Super+Tab window list), `pet` (the cat hopping along the bottom of the screen; `poke` toggles the
   phone, `jump left|right` or `goTo <x>` moves it, `show` and `hide` it), `usage` (the dashboard's
@@ -32,6 +33,7 @@ description: Control the user's Linux desktop (Hyprland and the Quickshell deskt
 | Take a screenshot or record | `screen-capture-screenshot full`, `screen-capture-record full <monitor>`, `screen-capture-record stop` |
 | Change the capture toolbar selection | `quickshell ipc call capture open`, then use `capture selectTarget <full\|window\|region>` and `capture selectKind <screenshot\|recording>` with `quickshell ipc call`; read the selection with `capture state` |
 | Show the user something | `notify-send '<title>' '<body>'` |
+| Start, resume, or pause Pomodoro | `quickshell ipc call pomodoro start` (current phase) or `quickshell ipc call pomodoro pause`; check `pomodoro state` |
 | Turn notification sounds on or off | `quickshell ipc call notifications sound true` or `quickshell ipc call notifications sound false` |
 | Use the clipboard | `wl-copy`, `wl-paste` |
 | Volume | `quickshell ipc call sound state`, `quickshell ipc call sound setVolume 40`, `quickshell ipc call sound setAppVolume spotify 60` |

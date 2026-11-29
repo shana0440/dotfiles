@@ -119,8 +119,7 @@ Components.ExpandableIsland {
     views: [
         Item {
             id: clockView
-            readonly property bool pomodoroShown: Services.Pomodoro.running
-            width: clockRow.implicitWidth + 24
+            width: clockLabel.implicitWidth + 24
             height: 32
 
             Rectangle {
@@ -137,44 +136,14 @@ Components.ExpandableIsland {
                 onClicked: root.open("home")
             }
 
-            Row {
-                id: clockRow
+            Text {
+                id: clockLabel
                 anchors.centerIn: parent
-                spacing: 6
-
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.family: Theme.Fonts.family
-                    font.weight: Theme.Fonts.weight
-                    text: Qt.formatDateTime(clock.date, "ddd d MMM · hh:mm A")
-                    color: Theme.Colors.foreground
-                    font.pixelSize: 14
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: clockView.pomodoroShown
-                    font.family: Theme.Fonts.family
-                    font.weight: Theme.Fonts.weight
-                    text: "·"
-                    color: Theme.Colors.foreground
-                    font.pixelSize: 14
-                }
-                Item {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: clockView.pomodoroShown
-                    width: pomodoroRing.implicitWidth
-                    height: pomodoroRing.implicitHeight
-
-                    PomodoroRing {
-                        id: pomodoroRing
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.margins: -4
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.open("pomodoro")
-                    }
-                }
+                font.family: Theme.Fonts.family
+                font.weight: Theme.Fonts.weight
+                text: Qt.formatDateTime(clock.date, "ddd d MMM · hh:mm A")
+                color: Theme.Colors.foreground
+                font.pixelSize: 14
             }
         },
         VolumeSlider {

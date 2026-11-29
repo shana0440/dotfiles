@@ -12,15 +12,15 @@ Components.ExpandableIsland {
 
     property real availableWidth: 0
     property int islandHeight: 32
-    property bool backgroundShown: false
+    property string page: "compact"
+    readonly property bool soundOpen: page === "sound"
+    readonly property bool pomodoroOpen: page === "pomodoro"
+    readonly property bool showingBackground: page === "background"
     readonly property int buttonSize: 28
     readonly property int buttonSpacing: 4
     readonly property int padding: 8
     property int entriesRevision: 0
     readonly property var backgroundApps: SystemTray.items.values.filter(item => item.id !== "Fcitx")
-    readonly property bool showingBackground: backgroundShown && backgroundApps.length > 0
-    readonly property real buttonsWidth: buttonSize + (backgroundApps.length > 0 ? buttonSpacing + buttonSize : 0)
-    readonly property real compactWidth: padding * 2 + buttonsWidth
     readonly property bool menuOpen: trayMenu.visible
 
     function openMenu(item) {
@@ -35,10 +35,18 @@ Components.ExpandableIsland {
         return Quickshell.iconPath(DesktopEntries.heuristicLookup(item.id)?.icon || "application-x-executable", true)
     }
 
-    function openSound() {
-        trayMenu.close()
-        backgroundShown = false
-        expanded = true
+    function openPomodoro() {
+        if (Services.Pomodoro.hasSession)
+            page = "pomodoro"
+    }
+
+    function openBackground() {
+        if (backgroundApps.length > 0)
+            page = "background"
+    }
+
+    function close() {
+        page = "compact"
     }
 
     function pressBackgroundApp(item, mouseButton) {
@@ -57,7 +65,15 @@ Components.ExpandableIsland {
         function onRawEvent(event) {
             if (event.name === "custom" && event.data === "pointerPressed" && root.showingBackground
                     && !islandHover.hovered && !trayMenu.hovered)
-                root.backgroundShown = false
+                root.close()
+        }
+    }
+
+    Connections {
+        target: Services.Pomodoro
+        function onHasSessionChanged() {
+            if (root.pomodoroOpen && !Services.Pomodoro.hasSession)
+                root.close()
         }
     }
 
@@ -69,20 +85,60 @@ Components.ExpandableIsland {
     }
 
     alignment: Qt.AlignRight
+    restingHeight: islandHeight
+    expanded: soundOpen || pomodoroOpen
+    satellitesMerged: expanded || showingBackground
     targetRadius: expanded ? 16 : islandHeight / 2
-    activeView: expanded ? soundView : showingBackground ? backgroundView : compactView
+    activeView: soundOpen ? soundView : pomodoroOpen ? pomodoroControls
+        : showingBackground ? backgroundView : compactView
 
     views: [
         Item {
             id: compactView
-            width: root.compactWidth
+            width: statusButtons.implicitWidth + 2 * root.padding
             height: root.islandHeight
+
+            Row {
+                id: statusButtons
+                anchors.centerIn: parent
+                spacing: root.buttonSpacing
+
+                Components.IconButton {
+                    width: root.buttonSize
+                    height: root.islandHeight - 8
+                    radius: 4
+                    iconSize: 18
+                    enabled: Services.Sound.audio !== null
+                    icon: Services.Sound.muted || Services.Sound.volume === 0 ? "speakerMuted"
+                        : Services.Sound.volume < 0.34 ? "speakerLow"
+                        : Services.Sound.volume < 0.67 ? "speakerMedium" : "speaker"
+                    tooltip: Services.Sound.muted ? "Muted" : "Volume " + Math.round(Services.Sound.volume * 100) + "%"
+                    onClicked: root.page = "sound"
+
+                    WheelHandler {
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                        onWheel: event => Services.Sound.setVolume(Services.Sound.sink,
+                            Services.Sound.volume + (event.angleDelta.y || event.angleDelta.x) / 120 * 0.05)
+                    }
+                }
+                Components.IconButton {
+                    visible: root.backgroundApps.length > 0
+                    width: root.buttonSize
+                    height: root.islandHeight - 8
+                    radius: 4
+                    iconSize: 18
+                    icon: "backgroundApps"
+                    tooltip: "Background apps"
+                    onClicked: root.openBackground()
+                }
+            }
         },
         Item {
             id: backgroundView
+            readonly property real chromeWidth: 2 * root.padding + root.buttonSpacing + root.buttonSize
             readonly property real stripWidth: Math.max(0, Math.min(backgroundStrip.contentWidth,
-                root.availableWidth - root.compactWidth - root.buttonSpacing))
-            width: root.compactWidth + root.buttonSpacing + stripWidth
+                root.availableWidth - chromeWidth))
+            width: chromeWidth + stripWidth
             height: root.islandHeight
 
             AppStrip {
@@ -107,56 +163,32 @@ Components.ExpandableIsland {
                     }
                 }
             }
+
+            Components.IconButton {
+                anchors.right: parent.right
+                anchors.rightMargin: root.padding
+                anchors.verticalCenter: parent.verticalCenter
+                width: root.buttonSize
+                height: root.islandHeight - 8
+                radius: 4
+                iconSize: 18
+                icon: "backgroundApps"
+                selected: true
+                tooltip: "Hide background apps"
+                onClicked: root.close()
+            }
         },
         SoundView {
             id: soundView
-            active: root.expanded
+            active: root.soundOpen
+        },
+        PomodoroControls {
+            id: pomodoroControls
+            onCloseRequested: root.close()
         }
     ]
 
-    Row {
-        z: 1
-        opacity: root.expanded ? 0 : 1
-        visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 120 } }
-        anchors.right: parent.right
-        anchors.rightMargin: root.padding
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: root.buttonSpacing
-
-        Components.IconButton {
-            id: speaker
-            implicitWidth: root.buttonSize
-            implicitHeight: root.islandHeight - 8
-            radius: 4
-            iconSize: 18
-            enabled: Services.Sound.audio !== null
-            icon: Services.Sound.muted || Services.Sound.volume === 0 ? "speakerMuted"
-                : Services.Sound.volume < 0.34 ? "speakerLow"
-                : Services.Sound.volume < 0.67 ? "speakerMedium" : "speaker"
-            tooltip: Services.Sound.muted ? "Muted" : "Volume " + Math.round(Services.Sound.volume * 100) + "%"
-            onClicked: root.openSound()
-
-            WheelHandler {
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                onWheel: event => Services.Sound.setVolume(Services.Sound.sink,
-                    Services.Sound.volume + (event.angleDelta.y || event.angleDelta.x) / 120 * 0.05)
-            }
-        }
-
-        Components.IconButton {
-            visible: root.backgroundApps.length > 0
-            implicitWidth: root.buttonSize
-            implicitHeight: root.islandHeight - 8
-            radius: 4
-            iconSize: 18
-            icon: "backgroundApps"
-            selected: root.showingBackground
-            tooltip: root.showingBackground ? "Hide background apps" : "Background apps"
-            onClicked: root.backgroundShown = !root.showingBackground
-        }
-    }
-
+    onBackgroundAppsChanged: if (showingBackground && backgroundApps.length === 0) close()
     onShowingBackgroundChanged: if (!showingBackground) trayMenu.close()
 
     TrayMenu {
@@ -166,9 +198,9 @@ Components.ExpandableIsland {
 
     IpcHandler {
         target: "status"
-        function showBackground(): void { root.backgroundShown = true }
-        function hideBackground(): void { root.backgroundShown = false }
-        function toggleBackground(): void { root.backgroundShown = !root.showingBackground }
+        function showBackground(): void { root.openBackground() }
+        function hideBackground(): void { if (root.showingBackground) root.close() }
+        function toggleBackground(): void { root.showingBackground ? root.close() : root.openBackground() }
         function activate(id: string): bool {
             const item = root.backgroundApps.find(item => item.id === id)
             item?.activate()
@@ -178,16 +210,19 @@ Components.ExpandableIsland {
             const item = root.backgroundApps.find(item => item.id === id)
             if (!item?.hasMenu)
                 return false
-            root.backgroundShown = true
+            root.openBackground()
             root.openMenu(item)
             return true
         }
         function closeMenu(): void { trayMenu.close() }
-        function showSound(): void { root.openSound() }
-        function hideSound(): void { root.expanded = false }
+        function showSound(): void { root.page = "sound" }
+        function hideSound(): void { if (root.soundOpen) root.close() }
+        function showPomodoro(): void { root.openPomodoro() }
+        function hidePomodoro(): void { if (root.pomodoroOpen) root.close() }
         function state(): string {
             return JSON.stringify({
-                sound: root.expanded,
+                sound: root.soundOpen,
+                pomodoro: root.pomodoroOpen,
                 background: {
                     shown: root.showingBackground,
                     menu: trayMenu.visible ? trayMenu.trayItem?.id ?? null : null,
