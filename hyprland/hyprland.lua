@@ -219,7 +219,6 @@ hl.bind(mainMod .. " + SHIFT + Q", function()
         hl.exec_cmd("kill -TERM " .. math.floor(pid))
     end
 end)
-hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'"))
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd(menu))
 
