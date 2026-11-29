@@ -16,6 +16,7 @@ in
     ./iphone-webcam.nix
     ./user.nix
     ./nas.nix
+    ./podman.nix
   ];
 
   services.nas.enable = true;

@@ -1,4 +1,4 @@
-{ lib, pkgs, ... }:
+{ pkgs, ... }:
 
 {
   programs.fzf.enable = true;
@@ -9,13 +9,6 @@
     enableBashIntegration = true;
   };
 
-  home.shellAliases.docker = "podman";
-
-  xdg.configFile."systemd/user/sockets.target.wants/podman.socket" =
-    lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
-      source = "${pkgs.podman}/share/systemd/user/podman.socket";
-    };
-
   home.packages = with pkgs; [
     nodejs
     curl
@@ -23,8 +16,6 @@
     gh
     gnumake
     gnupg
-    podman
-    podman-compose
     python315
     ripgrep
   ];
