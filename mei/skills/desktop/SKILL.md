@@ -37,6 +37,7 @@ description: Control the user's Linux desktop (Hyprland and the Quickshell deskt
 | Volume | `quickshell ipc call sound state`, `quickshell ipc call sound setVolume 40`, `quickshell ipc call sound setAppVolume spotify 60` |
 | Wi-Fi, Bluetooth | `nmcli`, `bluetoothctl` |
 | Agent usage limits | `agent-usage` |
+| Display Pi-Bolt `read` images in Kitty under tmux | Check `tmux show -gv allow-passthrough`, reload with `tmux source-file ~/.tmux.conf` if needed, then restart `pi`. |
 | Manage Anki add-ons | Run `ls "${XDG_DATA_HOME:-$HOME/.local/share}/Anki2/addons21"` to list them or `anki /absolute/path/to/add-on.ankiaddon` to install a package. Use `applications.nix` to configure AnkiConnect. |
 | Install the Media Preview Server plugin in Eagle | `eagle-media-preview-install`; see [Eagle on Linux](../../../eagle/README.md) |
 | Play music from Jellyfin | Run `feishin`, then add a Jellyfin server using `http://localhost:8096` for the local server |

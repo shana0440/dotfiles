@@ -29,8 +29,9 @@ stdenv.mkDerivation {
     mkdir -p "$out/lib/pi-bolt" "$out/bin"
     cp -r . "$out/lib/pi-bolt/"
     chmod +x "$out/lib/pi-bolt/pi"
-    ln -s "$out/lib/pi-bolt/pi" "$out/bin/pi"
-    ln -s "$out/lib/pi-bolt/pi" "$out/bin/pi-bolt"
+    substitute ${./launcher.py} "$out/bin/pi" --replace-fail '@python@' '${pkgs.python3}/bin/python3'
+    chmod +x "$out/bin/pi"
+    ln -s pi "$out/bin/pi-bolt"
     runHook postInstall
   '';
 
