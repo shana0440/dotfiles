@@ -22,9 +22,9 @@ ShaderEffect {
     readonly property real islandTop: target.y + (target.shift?.y ?? 0)
     readonly property var satellites: [leading, trailing, leadingOuter, trailingOuter].filter(item => item !== null)
 
-    x: Math.min(islandLeft, ...satellites.map(item => item.x)) - padding
+    x: Math.min(islandLeft, ...satellites.map(item => item.x + item.drift)) - padding
     y: Math.min(islandTop, ...satellites.map(item => item.y)) - padding
-    width: Math.max(islandLeft + target.width, ...satellites.map(item => item.x + item.width)) + padding - x
+    width: Math.max(islandLeft + target.width, ...satellites.map(item => item.x + item.drift + item.width)) + padding - x
     height: Math.max(islandTop + target.height, ...satellites.map(item => item.y + item.height)) + padding - y
     visible: ready && target.visible
 

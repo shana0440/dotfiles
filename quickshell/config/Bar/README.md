@@ -20,7 +20,7 @@ when it closes.
   `agent-usage reset-codex [CREDIT_ID]` redeems an earned Codex limit reset.
 - **Pomodoro:** 25-minute focus sessions with 5-minute breaks and a 15-minute
   break after every fourth, with a notification at the end of each phase.
-  `quickshell ipc call pomodoro toggle` starts or pauses it.
+  Use the [Pomodoro island](#pomodoro-island) to start without the dashboard.
 
 ## Search
 
@@ -43,6 +43,12 @@ Each tab matches its name and these keywords (`tabList` in `Dashboard.qml`):
 | Usage | claude, codex, agent, limit, quota |
 | Pomodoro | timer, focus, break |
 | Power | shutdown, power off, restart, reboot, lock, log out, logout |
+
+## Pomodoro island
+
+Click **Focus** left of the status island to start. Click the countdown to open
+the timer controls in the right panel. Click outside to return to the bar.
+When focus ends, click **Take a break** to start the break.
 
 ## Status island
 
