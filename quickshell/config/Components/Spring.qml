@@ -22,6 +22,14 @@ QtObject {
         value = to
     }
 
+    function jump(from) {
+        value = from
+        if (enabled)
+            frames.start()
+        else
+            snap()
+    }
+
     function impulse(speed) {
         velocity += speed
         if (enabled)

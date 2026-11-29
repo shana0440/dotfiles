@@ -326,6 +326,16 @@ PanelWindow {
             height: root.compactIslandHeight
         }
 
+        Components.IslandGroup {
+            host: statusIsland
+            members: [pomodoroIsland, statusIsland]
+        }
+
+        Components.IslandGroup {
+            host: centerIsland
+            members: [weatherIsland, mediaIsland, centerIsland, notificationIsland, inputIsland]
+        }
+
         Components.IslandGoo {
             id: rightGoo
             target: statusIsland
@@ -354,7 +364,6 @@ PanelWindow {
             clearness: statusIsland.clearness
             gap: root.islandSpacing
             height: root.compactIslandHeight
-            merged: statusIsland.satellitesMerged
             onControlsRequested: statusIsland.openPomodoro()
             z: rightGoo.z
         }
@@ -406,7 +415,6 @@ PanelWindow {
             gap: root.islandSpacing
             outer: weatherIsland
             direction: -1
-            merged: centerIsland.satellitesMerged
             onClicked: centerIsland.open("media")
         }
 
@@ -417,7 +425,6 @@ PanelWindow {
             anchors.right: mediaIsland.left
             anchors.rightMargin: offset
             gap: root.islandSpacing
-            merged: centerIsland.satellitesMerged
             onClicked: centerIsland.open("home")
         }
 
@@ -430,7 +437,6 @@ PanelWindow {
             gap: root.islandSpacing
             outer: inputIsland
             direction: 1
-            merged: centerIsland.satellitesMerged
             onClicked: centerIsland.open("notifications")
         }
 
@@ -441,7 +447,6 @@ PanelWindow {
             anchors.left: notificationIsland.right
             anchors.leftMargin: offset
             gap: root.islandSpacing
-            merged: centerIsland.satellitesMerged
             onClicked: centerIsland.openInputMethods()
         }
     }
