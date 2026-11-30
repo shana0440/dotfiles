@@ -106,8 +106,8 @@ All bindings are in `hyprland/hyprland.lua`. The main ones:
 - Title bar buttons: yellow minimizes, green maximizes, red closes.
   `Super+Alt+M` shows minimized windows; `Alt+Shift+1`…`0` brings one back.
 - `Alt+1`…`Alt+0`: workspaces 1–10; add `Shift` to move the focused window.
-- `Alt+S`: show or hide the scratchpad. `Alt+Shift+S`: send the focused window
-  there without leaving the current workspace.
+- `Alt+S`: show or hide the scratchpad. `Alt+Shift+S`: move the focused window
+  to the scratchpad and switch to it.
 - `Ctrl+Left` / `Ctrl+Right`: previous / next workspace (overrides apps'
   word navigation).
 - `Super+Arrow`: move focus.

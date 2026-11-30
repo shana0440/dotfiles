@@ -457,7 +457,7 @@ end
 hl.bind(mainMod .. " + CTRL + SPACE", hl.dsp.exec_cmd("hypr-toggle-kana"))
 
 hl.bind("ALT + S", hl.dsp.workspace.toggle_special("magic"))
-hl.bind("ALT + SHIFT + S", hl.dsp.window.move({ workspace = "special:magic", follow = false }))
+hl.bind("ALT + SHIFT + S", hl.dsp.window.move({ workspace = "special:magic" }))
 hl.bind(mainMod .. " + ALT + M",         hl.dsp.workspace.toggle_special("minimized"))
 
 hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
