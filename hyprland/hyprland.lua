@@ -172,6 +172,7 @@ hl.config({
 })
 
 hl.config({ cursor = { no_warps = true } })
+hl.config({ binds = { hide_special_on_workspace_change = true } })
 
 hl.gesture({
     fingers = 3,
