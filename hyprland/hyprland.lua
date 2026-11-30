@@ -190,15 +190,25 @@ local function sendFullKeyPressOutsideBind(mods, key)
     return { ok = true }
 end
 local terminalClipboardClasses = { kitty = true, ["herdr-app"] = true }
+local exclusiveKeyboardInteractivity = 1
+local function terminalHasClipboardFocus()
+    local window = hl.get_active_window()
+    if not window or not terminalClipboardClasses[window.class] then
+        return false
+    end
+
+    for _, layer in ipairs(hl.get_layers()) do
+        if layer.mapped and layer.keyboard_interactivity == exclusiveKeyboardInteractivity then
+            return false
+        end
+    end
+    return true
+end
+
 for _, key in ipairs({ "C", "V", "X", "A", "Z", "F", "S", "O", "L", "T", "W", "R" }) do
     hl.bind(mainMod .. " + " .. key, function()
-        local mods = "CTRL"
-        if key == "C" or key == "V" then
-            local window = hl.get_active_window()
-            if window and terminalClipboardClasses[window.class] then
-                mods = "CTRL SHIFT"
-            end
-        end
+        local clipboardShortcut = key == "C" or key == "V"
+        local mods = clipboardShortcut and terminalHasClipboardFocus() and "CTRL SHIFT" or "CTRL"
         return sendFullKeyPressOutsideBind(mods, key)
     end, { auto_consuming = true })
 end
