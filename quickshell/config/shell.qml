@@ -16,7 +16,8 @@ ShellRoot {
     }
     Dock { id: dock }
     WallpaperTransition {}
-    WallpaperPicker {}
+    WallpaperShuffle { id: wallpaperShuffle; locked: lock.locked }
+    WallpaperPicker { shuffle: wallpaperShuffle }
     ScreenCapture {}
     MissionControl { id: missionControl }
     WindowSwitcher {}
@@ -26,5 +27,5 @@ ShellRoot {
         walls: dock.visible ? [{ left: dock.wallLeft, right: dock.wallRight }] : []
         onPoked: phone.toggle()
     }
-    Lock {}
+    Lock { id: lock }
 }

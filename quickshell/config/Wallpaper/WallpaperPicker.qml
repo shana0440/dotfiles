@@ -25,6 +25,22 @@ Scope {
     property int selected: -1
     property var chosenScreen: Quickshell.screens[0] ?? null
     property bool refreshAfterDeal: false
+    property var shuffle: null
+    readonly property bool shuffling: shuffle?.on ?? false
+    property double now: Date.now()
+    readonly property string shuffleStatus: {
+        if (!shuffling) return ""
+        const minutes = Math.max(1, Math.ceil((shuffle.nextChangeAt - now) / 60000))
+        return "Shuffle on · next in " + minutes + " min"
+    }
+
+    Timer {
+        running: root.opened && root.shuffling
+        interval: 1000
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root.now = Date.now()
+    }
     readonly property bool busy: preparing
     readonly property string targetPath: setters.length ? setters[setters.length - 1].path : currentPath
 
@@ -229,6 +245,11 @@ Scope {
             Keys.onRightPressed: root.move(1)
             Keys.onReturnPressed: root.apply()
             Keys.onEnterPressed: root.apply()
+            Keys.onPressed: event => {
+                if (event.key !== Qt.Key_S || event.modifiers !== Qt.NoModifier || !root.shuffle) return
+                root.shuffle.toggle()
+                event.accepted = true
+            }
 
             Rectangle {
                 anchors.fill: parent
@@ -460,6 +481,16 @@ Scope {
                         enabled: !root.busy && root.selected < root.items.length - 1
                         onClicked: root.move(1)
                     }
+                    Components.IconButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: root.shuffle !== null
+                        icon: "shuffle"
+                        iconSize: 18
+                        radius: 18
+                        tooltip: root.shuffling ? "Turn Shuffle off" : "Shuffle every 5 minutes"
+                        highlighted: root.shuffling
+                        onClicked: root.shuffle.toggle()
+                    }
                     Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 1; height: 22; color: Theme.Colors.ring }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
@@ -470,8 +501,9 @@ Scope {
                             if (root.message) return root.message
                             if (root.busy) return "Loading thumbnails…"
                             if (!root.items.length) return "Add JPG, PNG, or WebP images to " + root.directory
-                            const status = root.label(root.items[root.selected]?.path ?? "")
-                            return (status ? status + "   ·   " : "") + "← → Browse   ·   Click to select   ·   Double-click or Enter to apply   ·   Esc Close"
+                            const status = [root.label(root.items[root.selected]?.path ?? ""), root.shuffleStatus]
+                                .filter(s => s).map(s => s + "   ·   ").join("")
+                            return status + "← → Browse   ·   Click to select   ·   Double-click or Enter to apply   ·   S Shuffle   ·   Esc Close"
                         }
                         color: root.message ? Theme.Colors.error : Theme.Colors.muted
                         font { family: Theme.Fonts.family; weight: Theme.Fonts.weight; pixelSize: 14 }
