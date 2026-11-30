@@ -320,6 +320,7 @@ PanelWindow {
 
         BarComponents.WorkspaceIsland {
             id: workspaceIsland
+            monitor: root.screen ? Hyprland.monitorFor(root.screen) : null
             onMissionControlRequested: root.missionControlRequested()
             bare: workspaceGoo.ready
             anchors.left: parent.left

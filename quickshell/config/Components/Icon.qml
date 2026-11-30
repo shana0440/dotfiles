@@ -38,6 +38,7 @@ Item {
         screenshotRegion: "scan",
         screen: "monitor",
         window: "app-window",
+        scratchpad: "square-dashed",
         region: "square-dashed",
         record: "video",
         screenRecord: "circle-dot",
