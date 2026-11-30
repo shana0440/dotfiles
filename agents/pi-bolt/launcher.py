@@ -16,15 +16,50 @@ class KittyGraphics:
     complete = re.compile(rb"\x1b_G[^\x1b]*\x1b\\")
     partial = re.compile(rb"(?:\x1b_G[^\x1b]*\x1b?|\x1b_|\x1b)\Z")
 
+    placement_keys = {b"i", b"p", b"x", b"y", b"w", b"h", b"X", b"Y", b"c", b"r", b"C", b"U", b"z", b"P", b"Q", b"H", b"V"}
+
     def __init__(self):
         self.pending = b""
+        self.placement = None
+        self.images = set()
 
     @staticmethod
-    def wrap(match):
-        command = match[0]
-        controls = command[3:-2].split(b";", 1)[0].split(b",")
-        move_cursor_to_image = b"\x1b[X" if b"a=T" in controls or b"a=p" in controls else b""
-        return move_cursor_to_image + b"\x1bPtmux;" + command.replace(b"\x1b", b"\x1b\x1b") + b"\x1b\\"
+    def tmux(command):
+        return b"\x1bPtmux;" + command.replace(b"\x1b", b"\x1b\x1b") + b"\x1b\\"
+
+    @staticmethod
+    def place(command):
+        repaint_cell_under_image = b"\x1b7\x1b[0mx\x1b8\x1b7\x1b[0m \x1b8"
+        return b"\x1b[X" + KittyGraphics.tmux(command + repaint_cell_under_image)
+
+    def wrap(self, match):
+        body = match[0][3:-2]
+        controls, separator, payload = body.partition(b";")
+        controls = controls.split(b",")
+        image = next((c for c in controls if c.startswith(b"i=")), None)
+        if b"a=d" in controls and (b"d=a" in controls or b"d=A" in controls):
+            return self.delete_images(uppercase=b"d=A" in controls)
+        if b"a=d" in controls and b"d=I" in controls:
+            self.images.discard(image)
+        if image is not None and b"a=d" not in controls:
+            self.images.add(image)
+        if b"a=p" in controls:
+            return self.place(match[0])
+        if b"a=T" in controls:
+            self.placement = [c for c in controls if c.split(b"=", 1)[0] in self.placement_keys]
+            controls = [b"a=t" if c == b"a=T" else c for c in controls]
+        upload = self.tmux(b"\x1b_G" + b",".join(controls) + separator + payload + b"\x1b\\")
+        if self.placement is None or b"m=1" in controls:
+            return upload
+        placement, self.placement = self.placement, None
+        return upload + self.place(b"\x1b_Ga=p,q=2," + b",".join(placement) + b"\x1b\\")
+
+    def delete_images(self, uppercase):
+        mode = b"d=I" if uppercase else b"d=i"
+        deletions = b"".join(self.tmux(b"\x1b_Ga=d," + mode + b"," + image + b",q=2\x1b\\") for image in self.images)
+        if uppercase:
+            self.images.clear()
+        return deletions
 
     def passthrough(self, chunk):
         data = self.complete.sub(self.wrap, self.pending + chunk)
