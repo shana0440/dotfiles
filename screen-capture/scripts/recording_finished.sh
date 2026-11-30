@@ -34,5 +34,6 @@ copy_recording_for_nautilus() {
 
 if [[ "${SERVICE_RESULT:-}" == success && -s "$recording_path" ]]; then
     copy_recording_for_nautilus "$recording_path" || true
-    screen-capture-notify recording "$recording_path" || true
+    systemd-run --user --quiet --collect --service-type=exec \
+        -- "$(command -v screen-capture-notify)" recording "$recording_path" || true
 fi

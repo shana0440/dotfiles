@@ -31,19 +31,27 @@ esac
 hints=(--hint string:desktop-entry:screen-capture)
 [[ -z "$image_path" ]] || hints+=(--hint "string:image-path:$image_path")
 
-if [[ "$kind" == recording ]]; then
-    timeout 3s notify-send --app-name "Screen Capture" --icon "$icon" \
-        "${hints[@]}" -- "$title" "$file_path" || true
-    exit 0
-fi
-
 forget_quickshell_crash_relaunch_environment() {
     unset "${!__QUICKSHELL_CRASH_@}"
 }
 
-action=$(timeout 1h notify-send --app-name "Screen Capture" --icon "$icon" --wait --action edit=Edit \
+show_in_file_manager() {
+    local file_uri
+    file_uri=$(python3 -c 'import sys; from pathlib import Path; print(Path(sys.argv[1]).absolute().as_uri())' "$1")
+    busctl --user call org.freedesktop.FileManager1 /org/freedesktop/FileManager1 \
+        org.freedesktop.FileManager1 ShowItems ass 1 "$file_uri" ""
+}
+
+actions=()
+[[ "$kind" != screenshot ]] || actions+=(--action edit=Edit)
+actions+=(--action open=Open)
+
+action=$(timeout 1h notify-send --app-name "Screen Capture" --icon "$icon" --wait "${actions[@]}" \
     "${hints[@]}" -- "$title" "$file_path") || true
-if [[ "$action" == edit ]]; then
-    forget_quickshell_crash_relaunch_environment
-    quickshell ipc call screenshotEditor open "$file_path"
-fi
+case "$action" in
+    open) show_in_file_manager "$file_path" ;;
+    edit)
+        forget_quickshell_crash_relaunch_environment
+        quickshell ipc call screenshotEditor open "$file_path"
+        ;;
+esac

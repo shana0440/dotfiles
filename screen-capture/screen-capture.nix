@@ -3,7 +3,7 @@
 let
   captureNotification = pkgs.writeShellApplication {
     name = "screen-capture-notify";
-    runtimeInputs = with pkgs; [ coreutils ffmpeg libnotify quickshell ];
+    runtimeInputs = with pkgs; [ coreutils ffmpeg libnotify python3 quickshell systemd ];
     text = builtins.readFile ./scripts/notify.sh;
   };
   snapshot = pkgs.writeShellApplication {
