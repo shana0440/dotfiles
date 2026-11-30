@@ -1,6 +1,8 @@
 { pkgs, ... }:
 
 {
+  imports = [ ./nodejs/nodejs.nix ];
+
   programs.fzf.enable = true;
 
   programs.direnv = {
@@ -10,7 +12,6 @@
   };
 
   home.packages = with pkgs; [
-    nodejs
     curl
     fd
     gh
