@@ -9,7 +9,7 @@ description: Control the user's Linux desktop (Hyprland and the Quickshell deskt
 
 - Features: `~/dotfiles/README.md` and the documents it links to.
 - Shell commands: run `quickshell ipc show`. Use these targets:
-  `dashboard`, `overview`, `wallpaper`, `theme`, `notifications`, `pomodoro`,
+  `dashboard`, `overview`, `wallpaper`, `wallpaperShuffle`, `theme`, `notifications`, `pomodoro`,
   `capture`, `screenshotEditor`, `lock`, `dock` (open apps; `activate <appId>`
   focuses or cycles one), `status` (background tray apps, sound view, and
   `showPomodoro` / `hidePomodoro` for timer controls), `sound`
@@ -30,6 +30,7 @@ description: Control the user's Linux desktop (Hyprland and the Quickshell deskt
 | Minimize or restore a window | `hyprctl dispatch 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "class:kitty" })'`; restore by moving it to a numbered workspace |
 | Open an app | `hyprctl dispatch 'hl.dsp.exec_cmd("kitty")'` |
 | Set the wallpaper | `wallpaper-set <image-or-video>` (files live in `~/Pictures/Wallpapers`); `quickshell ipc call wallpaperTransition state` shows the playing video |
+| Shuffle the wallpaper every 5 minutes | `quickshell ipc call wallpaperShuffle on`, `off`, or `toggle`; `next` changes it now; read it with `wallpaperShuffle state` |
 | Take a screenshot or record | `screen-capture-screenshot full`, `screen-capture-record full <monitor>`, `screen-capture-record stop` |
 | Change the capture toolbar selection | `quickshell ipc call capture open`, then use `capture selectTarget <full\|window\|region>` and `capture selectKind <screenshot\|recording>` with `quickshell ipc call`; read the selection with `capture state` |
 | Show the user something | `notify-send '<title>' '<body>'` |

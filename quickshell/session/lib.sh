@@ -198,7 +198,7 @@ prepare_shell_config() {
     for entry in "$repo"/quickshell/config/*; do
         [ "$(basename "$entry")" = shell.qml ] || ln -s "$entry" "$work/config/"
     done
-    sed 's|    Lock {}|    Lock {\n        pamConfig: "lock-test"\n        pamDirectory: Quickshell.env("LOCK_TEST_PAM_DIR")\n    }|' \
+    sed 's|^    Lock {\(.*\)}$|    Lock {\1\n        pamConfig: "lock-test"\n        pamDirectory: Quickshell.env("LOCK_TEST_PAM_DIR")\n    }|' \
         "$repo/quickshell/config/shell.qml" > "$work/config/shell.qml"
     grep -q lock-test "$work/config/shell.qml" || { log "could not point the lock at the test password"; exit 1; }
     sed -i '1i import QtQuick' "$work/config/shell.qml"

@@ -16,6 +16,7 @@ Scope {
     property string pamConfig: "quickshell-lock"
     property string pamDirectory: "/etc/pam.d"
     property bool shown: false
+    readonly property bool locked: shown || sessionLock.locked
     readonly property int fadeInDuration: 750
     readonly property int fadeOutDuration: 500
     readonly property int slideDuration: 480
