@@ -314,6 +314,7 @@ Scope {
                             if (slot.name === current) slot.page?.focusPage()
                     }
                     function push(name) {
+                        if (stack.includes(name)) return
                         stack = stack.concat([name])
                         focusCurrent()
                     }
