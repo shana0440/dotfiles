@@ -210,6 +210,12 @@ prepare_shell_config() {
 auth required $pam_lib/pam_exec.so quiet expose_authtok $work/check-password
 account required $pam_lib/pam_permit.so
 EOF
+    cat > "$work/bin/systemctl" <<EOF
+#!/bin/sh
+[ "\$1 \$2" = "--user import-environment" ] && exit 0
+exec $(command -v systemctl) "\$@"
+EOF
+    chmod +x "$work/bin/systemctl"
     printf '#!/bin/sh\nexec sleep infinity\n' > "$work/bin/bluetooth-pairing-agent"
     chmod +x "$work/bin/bluetooth-pairing-agent"
     printf '#!/bin/sh\n[ "$1" = ipc ] && exec %s --path %s "$@"\nexec %s "$@"\n' \
