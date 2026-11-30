@@ -62,6 +62,7 @@ Item {
         network: "globe",
         back: "chevron-left",
         forward: "chevron-right",
+        shuffle: "shuffle",
         down: "chevron-down",
         usage: "gauge",
         timer: "timer",
