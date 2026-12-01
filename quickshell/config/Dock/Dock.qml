@@ -36,10 +36,11 @@ PanelWindow {
             const key = window.appId || window.title
             let group = groups.find(app => app.key === key)
             if (!group) {
-                group = { key: key, windows: [], workspaces: [] }
+                group = { key: key, windows: [], toplevels: [], workspaces: [] }
                 groups.push(group)
             }
             group.windows.push(window)
+            group.toplevels.push(toplevel)
             group.workspaces.push(toplevel.workspace?.name ?? "")
         }
         return groups
@@ -62,7 +63,10 @@ PanelWindow {
     Timer {
         id: windowLayoutRefresh
         interval: 100
-        onTriggered: Hyprland.refreshToplevels()
+        onTriggered: {
+            Hyprland.refreshToplevels()
+            Hyprland.refreshMonitors()
+        }
     }
 
     Connections {
@@ -77,8 +81,18 @@ PanelWindow {
 
     function activate(app) {
         const windows = app.windows
-        const current = windows.findIndex(window => window.activated)
-        windows[(current + 1) % windows.length].activate()
+        const next = (windows.findIndex(window => window.activated) + 1) % windows.length
+        hideSpecialWorkspaceAbove(app.toplevels[next])
+        windows[next].activate()
+    }
+
+    function hideSpecialWorkspaceAbove(toplevel) {
+        const monitor = Hyprland.focusedMonitor
+        const special = monitor?.lastIpcObject?.specialWorkspace?.name ?? ""
+        const workspace = toplevel.workspace?.name ?? ""
+        if (!special || workspace === special || toplevel.monitor !== monitor)
+            return
+        Hyprland.dispatch("hl.dsp.workspace.toggle_special(" + JSON.stringify(special.replace(/^special:/, "")) + ")")
     }
 
     visible: apps.length > 0
