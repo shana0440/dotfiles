@@ -45,7 +45,7 @@ description: Control the user's Linux desktop (Hyprland and the Quickshell deskt
 | Install the Media Preview Server plugin in Eagle | `eagle-media-preview-install`; see [Eagle on Linux](../../../eagle/README.md) |
 | Play music from Jellyfin | Run `feishin`, then add a Jellyfin server using `http://localhost:8096` for the local server |
 | Manage the local Jellyfin server | Open [Jellyfin](http://localhost:8096) for setup and media libraries; run `systemctl status jellyfin` to check the service |
-| Apps started in the tray at login | `app-autostart list`; start one again with `app-autostart start <name>` |
+| Apps started in the tray at login | `app-autostart list`; start one again with `app-autostart start <name>`. Windows they open in the first 2 minutes after login go to the `special:magic` scratchpad (Alt+S) |
 
 `hyprctl dispatch` takes Lua; `hyprland/hyprland.lua` in the dotfiles shows
 more `hl.dsp` dispatchers. Act through these commands only. When something has

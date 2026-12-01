@@ -19,11 +19,33 @@ hl.config({ xwayland = renderXwaylandAtNativeResolution })
 local neverSwitchToHdrForFullscreen = 0
 hl.config({ render = { cm_auto_hdr = neverSwitchToHdrForFullscreen } })
 
+local autostartMarker = "HYPR_AUTOSTART=1"
+local autostartWorkspace = "special:magic"
+local autostartWindowSeconds = 120
+local function launchedByAutostart(window)
+    local environ = io.open("/proc/" .. math.floor(window.pid) .. "/environ")
+    if not environ then
+        return false
+    end
+    local variables = "\0" .. environ:read("a")
+    environ:close()
+    return variables:find("\0" .. autostartMarker .. "\0", 1, true) ~= nil
+end
+local function sendAutostartWindowsToSpecialWorkspace()
+    local subscription = hl.on("window.open_early", function(window)
+        if window and window.pid and window.pid > 1 and launchedByAutostart(window) then
+            hl.dispatch(hl.dsp.window.move({ workspace = autostartWorkspace, follow = false, window = window }))
+        end
+    end)
+    hl.timer(function() subscription:remove() end, { timeout = autostartWindowSeconds * 1000, type = "oneshot" })
+end
+
 local servicesWithoutGraphicalSessionTarget = "fcitx5-daemon.service awww.service"
 hl.on("hyprland.start", function ()
     hl.exec_cmd("vicinae server")
     hl.exec_cmd("quickshell")
-    hl.exec_cmd("app-autostart")
+    sendAutostartWindowsToSpecialWorkspace()
+    hl.exec_cmd("env " .. autostartMarker .. " app-autostart")
     hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP"
         .. " && systemctl --user restart " .. servicesWithoutGraphicalSessionTarget)
 end)
