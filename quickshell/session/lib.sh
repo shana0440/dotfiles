@@ -238,7 +238,8 @@ prepare_hyprland() {
         s|"quickshell --path ~/.config/quickshell ipc call "|"quickshell --path '"$work"'/config ipc call "|;
         s|mode     = "preferred",|mode     = "1920x1080\@60",|;
         s|scale    = "auto",|scale    = 1,|;
-        s|hl.on\("hyprland.start", function \(\)\n.*?\nend\)|hl.on("hyprland.start", function ()\n    hl.exec_cmd("vicinae server")\n    hl.exec_cmd("'"$work"'/session-start")\nend)|s;
+        s|hl.exec_cmd\("quickshell"\)|hl.exec_cmd("'"$work"'/session-start")|;
+        s|\n *hl.exec_cmd\("systemctl --user import-environment[^\n]*\n[^\n]*\)\n|\n|;
     ' "$repo/hyprland/hyprland.lua" > "$work/hyprland.lua"
     cat >> "$work/hyprland.lua" <<'EOF'
 
@@ -250,6 +251,10 @@ EOF
     for expected in "$work/config ipc call" "1920x1080@60" "scale    = 1," "$work/session-start"; do
         grep -qF "$expected" "$work/hyprland.lua" || { log "hyprland.lua changed shape; could not apply: $expected"; exit 1; }
     done
+    ! grep -qF 'systemctl --user' "$work/hyprland.lua" \
+        || { log "hyprland.lua changed shape; could not keep it from restarting your user services"; exit 1; }
+    printf '#!/bin/sh\n[ -x %s/autostart ] || exit 0\nexec %s/autostart\n' "$work" "$work" > "$work/bin/app-autostart"
+    chmod +x "$work/bin/app-autostart"
 
     wallpaper_library=$(WALLPAPER_DIR="$wallpaper_dir" wallpaper-library)
     local recorded
