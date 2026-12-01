@@ -176,7 +176,7 @@ Scope {
         anchors { top: true; bottom: true; left: true; right: true }
         exclusionMode: ExclusionMode.Ignore
         color: "transparent"
-        mask: Region { item: root.raised ? outside : phone }
+        mask: Region { item: root.raised ? outside : null }
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "quickshell-phone"
         WlrLayershell.keyboardFocus: root.raised && !Services.Capture.ownsInput
