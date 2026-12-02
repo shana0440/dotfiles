@@ -12,6 +12,7 @@ Item {
     property real spin: 0
     property real lid: 1
     property bool tailUp: false
+    property bool thinking: false
 
     width: 380 * drawingScale
     height: 235 * drawingScale
@@ -59,18 +60,69 @@ Item {
             }
 
             Row {
-                x: 194
-                y: 128
+                x: cat.thinking ? 210 : 194
+                y: cat.thinking ? 112 : 128
                 spacing: 50
+                Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
                 Repeater {
                     model: 2
                     Rectangle {
                         width: 24
-                        height: 46
+                        height: cat.thinking ? 30 : 46
                         radius: 12
+                        Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
                         color: "#ffffff"
-                        transform: Scale { origin.y: 23; yScale: cat.lid }
+                        transform: Scale { origin.y: height / 2; yScale: cat.lid }
+                    }
+                }
+            }
+
+            Item {
+                id: thought
+                opacity: cat.thinking ? 1 : 0
+                scale: cat.thinking ? 1 : 0.6
+                transformOrigin: Item.BottomLeft
+                Behavior on opacity { NumberAnimation { duration: 200 } }
+                Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+
+                Rectangle { x: 306; y: -8; width: 20; height: 20; radius: 10; color: Theme.Colors.foreground }
+                Rectangle { x: 326; y: -44; width: 30; height: 30; radius: 15; color: Theme.Colors.foreground }
+
+                Rectangle {
+                    x: 300
+                    y: -146
+                    width: 160
+                    height: 92
+                    radius: 46
+                    color: Theme.Colors.foreground
+
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 14
+
+                        Repeater {
+                            model: 3
+                            Rectangle {
+                                id: dot
+                                required property int index
+                                width: 22
+                                height: 22
+                                radius: 11
+                                color: Theme.Colors.background
+                                opacity: 0.3
+
+                                SequentialAnimation on opacity {
+                                    running: cat.thinking
+                                    loops: Animation.Infinite
+                                    PauseAnimation { duration: dot.index * 180 }
+                                    NumberAnimation { to: 1; duration: 240 }
+                                    NumberAnimation { to: 0.3; duration: 360 }
+                                    PauseAnimation { duration: (2 - dot.index) * 180 + 300 }
+                                }
+                            }
+                        }
                     }
                 }
             }
