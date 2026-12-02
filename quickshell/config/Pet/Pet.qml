@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import "../Services" as Services
 
 Scope {
     id: root
@@ -17,6 +18,7 @@ Scope {
 
     readonly property var petScreen: Quickshell.screens[0] ?? null
     readonly property bool watching: phone?.opened ?? false
+    readonly property bool thinking: Services.Mei.waiting > 0
     readonly property bool phoneHere: !!phone && phone.chosenScreen === petScreen
     readonly property real floorY: (petScreen?.height ?? 1080) - cat.sitLine
     readonly property real jumpHeight: 36
@@ -153,6 +155,11 @@ Scope {
         flight.lastSurface = phoneSurfaceAt(skyCat.x)
     }
     onAllWallsChanged: stepAside()
+    onThinkingChanged: {
+        if (!thinking) return
+        goalX = hop.running ? hop.target : cat.x
+        bumping = false
+    }
     onWatchingChanged: {
         if (watching && phoneHere && !flying && !overPhone(cat.x))
             facing = (phone.bodyLeft + phone.bodyRight) / 2 > cat.x + cat.width / 2 ? 1 : -1
@@ -210,6 +217,7 @@ Scope {
             return JSON.stringify({
                 shown: root.shown,
                 watching: root.watching,
+                thinking: root.thinking,
                 flying: root.flying,
                 riding: flight.contact,
                 grabbed: root.grabbed,
@@ -226,7 +234,7 @@ Scope {
     Timer {
         interval: 2000
         repeat: true
-        running: ground.visible && !root.flying && !root.hovered && !root.watching && !hop.running
+        running: ground.visible && !root.flying && !root.hovered && !root.watching && !root.thinking && !hop.running
         onTriggered: {
             interval = 2000 + Math.random() * 5000
             root.wander()
@@ -299,6 +307,7 @@ Scope {
             squash: hop.squash
             lid: looks.lid
             tailUp: looks.tailUp
+            thinking: root.thinking
         }
 
         MouseArea {
@@ -337,6 +346,7 @@ Scope {
             spin: flight.spin
             lid: looks.lid
             tailUp: looks.tailUp
+            thinking: root.thinking
         }
 
         Item {
