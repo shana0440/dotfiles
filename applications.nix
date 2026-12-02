@@ -43,6 +43,13 @@
     programs.steam.enable = true;
     services.jellyfin.enable = true;
 
+    nix.settings = {
+      extra-substituters = [ "https://sonora.cachix.org" ];
+      extra-trusted-public-keys = [
+        "sonora.cachix.org-1:qbPeDsvZPbwUWHpQS5Oe0bjz5oHAVscHem+MCzwrc9Q="
+      ];
+    };
+
     services.avahi = {
       enable = true;
       publish.enable = true;
@@ -74,7 +81,7 @@
         uxplay
         zen-browser.packages.${pkgs.stdenv.hostPlatform.system}.beta
         ankiPkgs.anki
-        feishin
+        inputs.sonora.packages.${pkgs.stdenv.hostPlatform.system}.default
       ] ++ lib.optionals (pkgs.stdenv.hostPlatform.system == "x86_64-linux") [
         inputs.self.packages.x86_64-linux.eagle
         inputs.self.packages.x86_64-linux.eagle-media-preview
