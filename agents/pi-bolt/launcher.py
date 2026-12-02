@@ -3,6 +3,7 @@ import errno
 import os
 from pathlib import Path
 import pty
+import random
 import re
 import selectors
 import signal
@@ -37,6 +38,9 @@ class KittyGraphics:
         controls, separator, payload = body.partition(b";")
         controls = controls.split(b",")
         image = next((c for c in controls if c.startswith(b"i=")), None)
+        if image is None and (b"a=T" in controls or b"a=t" in controls):
+            image = b"i=%d" % random.randint(1, 2**31 - 1)
+            controls.append(image)
         if b"a=d" in controls and (b"d=a" in controls or b"d=A" in controls):
             return self.delete_images(uppercase=b"d=A" in controls)
         if b"a=d" in controls and b"d=I" in controls:
@@ -94,8 +98,7 @@ def write_all(fd, data):
         data = data[os.write(fd, data):]
 
 
-def relay(master):
-    graphics = KittyGraphics()
+def relay(master, graphics):
     with selectors.DefaultSelector() as events:
         events.register(0, selectors.EVENT_READ)
         events.register(master, selectors.EVENT_READ)
@@ -126,6 +129,7 @@ def main():
     if not use_kitty_passthrough(sys.argv[1:]):
         os.execv(pi, argv)
 
+    graphics = KittyGraphics()
     saved = termios.tcgetattr(0)
     size = termios.tcgetwinsize(0)
     pid, master = pty.fork()
@@ -138,8 +142,9 @@ def main():
     signal.signal(signal.SIGTERM, terminate)
     try:
         tty.setraw(0, termios.TCSANOW)
-        relay(master)
+        relay(master, graphics)
     finally:
+        write_all(1, graphics.delete_images(uppercase=True))
         termios.tcsetattr(0, termios.TCSADRAIN, saved)
         os.close(master)
     status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
