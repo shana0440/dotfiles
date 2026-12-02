@@ -525,6 +525,13 @@ hl.window_rule({
 })
 
 hl.window_rule({
+    name  = "float-picture-in-picture",
+    match = { title = "^(Picture-in-Picture|Picture in picture)$" },
+
+    float = true,
+})
+
+hl.window_rule({
     name  = "float-windscribe",
     match = { class = "^(Windscribe2?|windscribe)$" },
 
