@@ -14,6 +14,12 @@ let
       exec ${pkgs.python3.withPackages (ps: [ ps.dbus-next ])}/bin/python3 -u ${./scripts/launcher_badges.py}
     '';
   };
+  meiTeam = pkgs.writeShellApplication {
+    name = "mei-team-snapshot";
+    text = ''
+      exec ${pkgs.python3}/bin/python3 ${./scripts/mei_team.py}
+    '';
+  };
   bluetoothAgent = pkgs.writeShellApplication {
     name = "bluetooth-pairing-agent";
     text = ''
@@ -66,7 +72,7 @@ let
   '';
 in
 {
-  home.packages = [ quickshellWithVideo pkgs.pipewire playbackMonitor systemStatus launcherBadgeMonitor bluetoothAgent imagePicker linkPreview ]
+  home.packages = [ quickshellWithVideo pkgs.pipewire playbackMonitor systemStatus meiTeam launcherBadgeMonitor bluetoothAgent imagePicker linkPreview ]
     ++ lib.optionals pkgs.stdenv.isLinux [
       pkgs.cava
       pkgs.libnotify
