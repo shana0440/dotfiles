@@ -48,6 +48,7 @@ Scope {
         function refresh(): void { Services.MeiTeam.refresh() }
         function createJob(): void { root.open(); teamView.createJob() }
         function jobDraft(json: string): void { teamView.setDraft(JSON.parse(json)) }
+        function jobInstructions(offset: int, limit: int): string { return JSON.stringify(teamView.readInstructions(offset, limit)) }
         function saveJob(): void { teamView.save() }
         function cancelJob(): void { teamView.cancel() }
         function discardJob(): void { teamView.discard() }

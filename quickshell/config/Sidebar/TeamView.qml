@@ -9,7 +9,7 @@ Item {
     readonly property var team: Services.MeiTeam
     property bool creating: false
     property string notice: ""
-    readonly property var formState: ({ creating: creating, dirty: form.dirty, busy: form.busy, confirmDiscard: form.confirmDiscard, error: form.error, draft: form.draft, choices: form.choices, outcome: form.outcome })
+    readonly property var formState: ({ creating: creating, dirty: form.dirty, busy: form.busy, confirmDiscard: form.confirmDiscard, error: form.error, draft: form.draftPreview, choices: form.choices, outcome: form.outcome })
     signal closeRequested()
 
     function createJob() {
@@ -20,6 +20,7 @@ Item {
     }
     function requestClose() { return creating ? form.requestLeave(true) : true }
     function setDraft(value) { if (creating) form.setDraft(value) }
+    function readInstructions(offset, limit) { return form.readInstructions(offset, limit) }
     function save() { if (creating) form.save() }
     function cancel() { if (creating) form.requestLeave(false) }
     function discard() { if (creating) form.discard() }

@@ -16,6 +16,11 @@ Item {
     property var outcome: null
     readonly property bool busy: saveProcess.running
     readonly property var draft: ({ name: nameField.text, model: modelField.text, takesFrom: selectedColumns, requiresTags: selectedTags, instructions: instructionsField.text })
+    readonly property var draftPreview: Object.assign({}, draft, {
+        instructions: readInstructions(0, 512).text,
+        instructionsLength: draft.instructions.length,
+        instructionsTruncated: draft.instructions.length > 512
+    })
     readonly property bool dirty: nameField.text !== "" || modelField.text !== "" || selectedColumns.length > 0 || selectedTags.length > 0 || instructionsField.text !== "" || tagField.text !== ""
     signal finished(bool closeSidebar)
     signal saved(string name)
@@ -38,6 +43,21 @@ Item {
         optionsProcess.running = true
         scroller.contentY = 0
         nameField.forceActiveFocus()
+    }
+
+    function readInstructions(offset, limit) {
+        const text = draft.instructions
+        let start = Math.max(0, Math.min(offset, text.length))
+        if (splitsSurrogate(text, start)) start--
+        let end = Math.min(text.length, start + Math.max(1, Math.min(limit, 4096)))
+        if (splitsSurrogate(text, end)) end += end === start + 1 ? 1 : -1
+        return { offset: start, totalLength: text.length, text: text.slice(start, end), nextOffset: end < text.length ? end : null }
+    }
+
+    function splitsSurrogate(text, offset) {
+        const before = text.charCodeAt(offset - 1)
+        const after = text.charCodeAt(offset)
+        return before >= 0xD800 && before <= 0xDBFF && after >= 0xDC00 && after <= 0xDFFF
     }
 
     function setDraft(value) {
