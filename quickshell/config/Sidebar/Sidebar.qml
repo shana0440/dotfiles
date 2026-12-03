@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import "../Components" as Components
 import "../Theme" as Theme
 import "../Services" as Services
@@ -127,6 +128,7 @@ Scope {
         readonly property real neckY: root.followY + Math.max(-dropRadius * 0.4,
             Math.min(dropRadius * 0.4, (neck.value - root.followY) * 0.65))
         readonly property bool grabbable: !root.opened && swell > 0.4
+        readonly property bool needsPointerFocus: grabbable && !tracker.containsMouse && onDrop(root.pointerX, root.pointerY)
         readonly property real t: morph.value
 
         function mix(from, to) { return from + (to - from) * t }
@@ -168,6 +170,12 @@ Scope {
             neckCenterY: win.mix(win.neckY, win.panelTop + win.panelHeight / 2)
             neckHalfHeight: win.dropRadius * (1.35 - 0.75 * win.stretch) * (1 - win.t)
             neckBlend: 10 * Math.sqrt(Math.min(1, win.swell)) * (1 - win.t)
+        }
+
+        Timer {
+            interval: 32
+            running: win.needsPointerFocus
+            onTriggered: Hyprland.dispatch("hl.dsp.cursor.move(hl.get_cursor_pos())")
         }
 
         MouseArea {
