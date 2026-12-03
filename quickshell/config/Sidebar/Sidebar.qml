@@ -52,7 +52,8 @@ Scope {
                 dropShown: root.dropShown,
                 pull: Math.round(pull.value * 100) / 100,
                 dropX: Math.round(win.dropX),
-                dropY: Math.round(head.value),
+                dropY: Math.round(root.followY),
+                neckY: Math.round(win.neckY),
                 dropRadius: Math.round(win.dropRadius),
                 pointer: { x: Math.round(root.pointerX), y: Math.round(root.pointerY) },
                 loading: team.loading,
@@ -85,17 +86,10 @@ Scope {
     }
 
     Components.Spring {
-        id: head
-        to: root.followY
-        stiffness: 260
-        damping: 21
-    }
-
-    Components.Spring {
         id: neck
         to: root.followY
-        stiffness: 70
-        damping: 12
+        stiffness: 10000
+        damping: 180
     }
 
     Components.Spring {
@@ -129,15 +123,15 @@ Scope {
         readonly property real dropReach: reach.value * Math.pow(Math.min(1, swell), 1.6)
         readonly property real dropX: width - dropReach
         readonly property real stretch: Math.max(0, Math.min(1, dropReach / root.longestReach))
-        readonly property real verticalStretch: Math.min(0.3, Math.abs(head.velocity) / 3000)
-        readonly property real neckY: head.value + Math.max(-dropRadius * 1.5,
-            Math.min(dropRadius * 1.5, (neck.value - head.value) * 0.65))
+        readonly property real verticalStretch: Math.min(0.15, Math.abs(neck.value - root.followY) / 100)
+        readonly property real neckY: root.followY + Math.max(-dropRadius * 0.4,
+            Math.min(dropRadius * 0.4, (neck.value - root.followY) * 0.65))
         readonly property bool grabbable: !root.opened && swell > 0.4
         readonly property real t: morph.value
 
         function mix(from, to) { return from + (to - from) * t }
         function onDrop(x, y) {
-            const dx = x - dropX, dy = y - head.value
+            const dx = x - dropX, dy = y - root.followY
             const onHead = dx * dx + dy * dy <= Math.pow(dropRadius + root.clickSlack, 2)
             const onNeck = x >= dropX && Math.abs(y - neckY) <= drop.neckHalfHeight + root.clickSlack
             return onHead || onNeck
@@ -147,7 +141,7 @@ Scope {
             id: headHit
             readonly property real size: win.grabbable ? (win.dropRadius + root.clickSlack) * 2 : 0
             x: win.dropX - size / 2
-            y: head.value - size / 2
+            y: root.followY - size / 2
             width: size
             height: size
         }
@@ -167,7 +161,7 @@ Scope {
             edge: win.width
             clearness: Theme.Colors.clearness * Math.max(0, Math.min(1, win.t))
             centerX: win.mix(win.dropX, win.panelLeft + root.panelWidth / 2)
-            centerY: win.mix(head.value, win.panelTop + win.panelHeight / 2)
+            centerY: win.mix(root.followY, win.panelTop + win.panelHeight / 2)
             halfWidth: win.mix(win.dropRadius * (1 - win.verticalStretch * 0.4), root.panelWidth / 2)
             halfHeight: win.mix(win.dropRadius * (1 + win.verticalStretch), win.panelHeight / 2)
             radius: win.mix(win.dropRadius * (1 + win.verticalStretch), root.panelRadius)

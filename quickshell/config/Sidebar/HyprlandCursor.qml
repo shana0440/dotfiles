@@ -7,8 +7,8 @@ Scope {
 
     property bool active: true
     property bool eager: false
-    property int eagerInterval: 16
-    property int idleInterval: 90
+    property int eagerInterval: 8
+    property int idleInterval: 32
     readonly property string socketPath: Quickshell.env("XDG_RUNTIME_DIR") + "/hypr/"
         + Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") + "/.socket.sock"
     property real globalX: -1e5
