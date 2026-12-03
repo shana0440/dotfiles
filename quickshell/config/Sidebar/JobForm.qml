@@ -34,6 +34,7 @@ Item {
         error = ""
         outcome = null
         choices = { columns: [], tags: [], models: [] }
+        optionsLaunch.restart()
         optionsProcess.running = true
         scroller.contentY = 0
         nameField.forceActiveFocus()
@@ -82,12 +83,30 @@ Item {
         if (tagField.text.trim()) addTag(tagField.text)
         error = ""
         outcome = null
-        saveProcess.command = ["mei-job", "create", JSON.stringify(draft)]
+        saveProcess.stdinEnabled = true
+        saveLaunch.restart()
         saveProcess.running = true
+    }
+
+    Timer {
+        id: optionsLaunch
+        interval: 2000
+        onTriggered: if (!optionsProcess.running) root.error = "Could not start mei-job to load choices. Check that mei-job is installed and executable, then reopen the form."
+    }
+
+    Timer {
+        id: saveLaunch
+        interval: 2000
+        onTriggered: {
+            if (saveProcess.running) return
+            root.outcome = { ok: false, disk: "unchanged", runtime: "unchanged" }
+            root.error = "Could not start mei-job. Nothing was saved; your draft is retained. Check that mei-job is installed and executable, then retry."
+        }
     }
 
     Process {
         id: optionsProcess
+        onStarted: optionsLaunch.stop()
         command: ["mei-job", "options"]
         stdout: StdioCollector { id: optionsOutput }
         stderr: StdioCollector { id: optionsErrors }
@@ -104,6 +123,12 @@ Item {
 
     Process {
         id: saveProcess
+        command: ["mei-job", "create", "-"]
+        onStarted: {
+            saveLaunch.stop()
+            write(JSON.stringify(root.draft))
+            stdinEnabled = false
+        }
         stdout: StdioCollector { id: saveOutput }
         stderr: StdioCollector { id: saveErrors }
         onExited: exitCode => {

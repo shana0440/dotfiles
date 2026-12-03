@@ -89,7 +89,7 @@ def rollback(path, identity, content):
     detached = None
     try:
         if not unchanged(path, identity, content):
-            return "The new job was changed externally; left that file untouched."
+            return "The new job was changed externally; left that file untouched.", None
         fd, temporary = tempfile.mkstemp(prefix=".recover-job-", dir=path.parent)
         os.close(fd)
         detached = Path(temporary)
@@ -97,21 +97,18 @@ def rollback(path, identity, content):
             os.replace(path, detached)
         except FileNotFoundError:
             detached.unlink()
-            return ""
+            return "", None
         if unchanged(detached, identity, content):
-            detached.unlink()
-            return ""
+            return "", str(detached)
         try:
             os.link(detached, path, follow_symlinks=False)
         except FileExistsError:
-            return f"An external replacement raced recovery; current file retained, other version preserved at {detached}."
-        detached.unlink()
-        return "An external edit raced recovery; that version was restored untouched."
+            return "An external replacement raced recovery; current file retained.", str(detached)
+        return "An external edit raced recovery; that version was restored untouched.", str(detached)
     except FileNotFoundError:
-        return ""
+        return "", str(detached) if detached and detached.exists() else None
     except OSError as error:
-        retained = f" Recovery artifact: {detached}." if detached and detached.exists() else ""
-        return str(error) + retained
+        return str(error), str(detached) if detached and detached.exists() else None
 
 
 def create(draft):
@@ -144,14 +141,16 @@ def create(draft):
     failure = cleanup_error or reload()
     if not failure:
         return {"ok": True, "name": name, "disk": "created", "runtime": "reloaded"}
-    recovery = rollback(path, identity, content)
+    recovery, artifact = rollback(path, identity, content)
     second_failure = reload()
     return {
         "ok": False,
         "error": f"Save/reload failed: {failure}\n" +
                  (f"Recovery failed: {recovery}\n" if recovery else "This job's file was removed; unrelated files were not changed.\n") +
+                 (f"Recovery copy retained at {artifact}; inspect it for concurrent edits before removing it.\n" if artifact else "") +
                  (f"Recovery reload failed: {second_failure}. Runtime state is uncertain." if second_failure else "Recovery reload succeeded; runtime matches current disk settings."),
         "disk": "external-or-unrecovered" if recovery else "restored",
+        "recoveryArtifact": artifact,
         "runtime": "uncertain" if second_failure else "reloaded",
     }
 
@@ -161,9 +160,9 @@ def main():
         if sys.argv[1:] == ["options"]:
             result = options()
         elif len(sys.argv) == 3 and sys.argv[1] == "create":
-            result = create(json.loads(sys.argv[2]))
+            result = create(json.load(sys.stdin) if sys.argv[2] == "-" else json.loads(sys.argv[2]))
         else:
-            raise ValueError("Usage: mei-job options | mei-job create '<JSON draft>'")
+            raise ValueError("Usage: mei-job options | mei-job create '<JSON draft>' | mei-job create - < draft.json")
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         result = {"ok": False, "error": str(error), "disk": "unchanged"}
     print(json.dumps(result))

@@ -30,8 +30,10 @@ Call `sidebar createJob`, then `sidebar jobDraft '<JSON>'` with `name`, `model`
 Names are fixed after creation; duplicates require another name.
 
 For direct configuration automation, run `mei-job options` or `mei-job create
-'<JSON>'` with the same draft. Both honor `MEI_HOME`; create returns JSON describing
-disk/runtime state and reload recovery.
+'<JSON>'` with the same draft, or `mei-job create - < draft.json` for large drafts.
+Both honor `MEI_HOME`; create returns JSON describing disk/runtime state and reload
+recovery. After failed reload, inspect the reported `recoveryArtifact` for concurrent
+edits before removing it; this hidden copy is excluded from mei's job list.
 
 ## Act
 
