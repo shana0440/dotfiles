@@ -10,12 +10,12 @@ Scope {
     id: root
 
     property bool opened: false
-    readonly property real dropRadius: 30
-    readonly property real shortestReach: dropRadius * 0.6
-    readonly property real longestReach: dropRadius + 70
-    readonly property real sensingDistance: 190
-    readonly property real fullPullDistance: 44
-    readonly property real clickSlack: 6
+    readonly property real dropRadius: 8
+    readonly property real shortestReach: 2
+    readonly property real longestReach: 5
+    readonly property real sensingDistance: 32
+    readonly property real fullPullDistance: 8
+    readonly property real clickSlack: 2
     readonly property real topInset: 64
     readonly property real panelWidth: 360
     readonly property real panelMargin: 12
@@ -124,13 +124,14 @@ Scope {
         readonly property real panelLeft: width - root.panelMargin - root.panelWidth
         readonly property real panelTop: root.topInset
         readonly property real panelHeight: height - root.topInset - root.panelMargin
-        readonly property real swell: Math.max(0, pull.value)
+        readonly property real swell: Math.max(0, Math.min(1.08, pull.value))
         readonly property real dropRadius: root.dropRadius * swell
         readonly property real dropReach: reach.value * Math.pow(Math.min(1, swell), 1.6)
         readonly property real dropX: width - dropReach
-        readonly property real stretch: Math.max(0, Math.min(1, (dropReach - dropRadius) / (root.longestReach - root.dropRadius)))
+        readonly property real stretch: Math.max(0, Math.min(1, dropReach / root.longestReach))
         readonly property real verticalStretch: Math.min(0.3, Math.abs(head.velocity) / 3000)
-        readonly property real neckY: neck.value + (head.value - neck.value) * 0.35
+        readonly property real neckY: head.value + Math.max(-dropRadius * 1.5,
+            Math.min(dropRadius * 1.5, (neck.value - head.value) * 0.65))
         readonly property bool grabbable: !root.opened && swell > 0.4
         readonly property real t: morph.value
 
@@ -164,6 +165,7 @@ Scope {
             anchors.fill: parent
             visible: root.dropShown
             edge: win.width
+            clearness: Theme.Colors.clearness * Math.max(0, Math.min(1, win.t))
             centerX: win.mix(win.dropX, win.panelLeft + root.panelWidth / 2)
             centerY: win.mix(head.value, win.panelTop + win.panelHeight / 2)
             halfWidth: win.mix(win.dropRadius * (1 - win.verticalStretch * 0.4), root.panelWidth / 2)
@@ -171,7 +173,7 @@ Scope {
             radius: win.mix(win.dropRadius * (1 + win.verticalStretch), root.panelRadius)
             neckCenterY: win.mix(win.neckY, win.panelTop + win.panelHeight / 2)
             neckHalfHeight: win.dropRadius * (1.35 - 0.75 * win.stretch) * (1 - win.t)
-            neckBlend: Math.max(36, 2.4 * (win.dropReach - win.dropRadius) + 16) * Math.sqrt(Math.min(1, win.swell)) * (1 - win.t)
+            neckBlend: 10 * Math.sqrt(Math.min(1, win.swell)) * (1 - win.t)
         }
 
         MouseArea {
