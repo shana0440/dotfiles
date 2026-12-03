@@ -7,6 +7,7 @@ import "Lock"
 import "MissionControl"
 import "Pet"
 import "Phone"
+import "Sidebar"
 import "Wallpaper"
 import "WindowSwitcher"
 import "Services" as Services
@@ -20,6 +21,7 @@ ShellRoot {
             if (!workspaceChanged && !launcherOpened) return
             bar.closeMenus()
             phone.close()
+            sidebar.close()
             wallpaperPicker.close()
             screenCapture.dismiss()
             missionControl.close()
@@ -40,6 +42,7 @@ ShellRoot {
     MissionControl { id: missionControl }
     WindowSwitcher { id: windowSwitcher }
     Phone { id: phone }
+    Sidebar { id: sidebar }
     Pet {
         phone: phone
         walls: dock.visible ? [{ left: dock.wallLeft, right: dock.wallRight }] : []

@@ -16,7 +16,9 @@ description: Control the user's Linux desktop (Hyprland and the Quickshell deskt
   (output, input and app volume, audio devices), `windowSwitcher` (the
   Super+Tab window list), `pet` (the cat hopping along the bottom of the screen; `poke` toggles the
   phone, `jump left|right` or `goTo <x>` moves it, `show` and `hide` it), `usage` (the dashboard's
-  cached Claude and Codex limits; `refresh` checks now). Each has a `state` function
+  cached Claude and Codex limits; `refresh` checks now), `sidebar` (the mei team sidebar
+  behind the water drop on the right screen edge: workers, their state and held card,
+  and jobs; `open`, `close`, `toggle`, `refresh`). Each has a `state` function
   that reads it. Leave the rest to the shell itself.
 
 ## Act

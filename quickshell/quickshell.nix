@@ -14,6 +14,12 @@ let
       exec ${pkgs.python3.withPackages (ps: [ ps.dbus-next ])}/bin/python3 -u ${./scripts/launcher_badges.py}
     '';
   };
+  meiTeam = pkgs.writeShellApplication {
+    name = "mei-team-snapshot";
+    text = ''
+      exec ${pkgs.python3}/bin/python3 ${./scripts/mei_team.py}
+    '';
+  };
   bluetoothAgent = pkgs.writeShellApplication {
     name = "bluetooth-pairing-agent";
     text = ''
@@ -64,9 +70,14 @@ let
   } ''
     qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o "$out" ${./shaders/island_goo.frag}
   '';
+  waterDropShader = pkgs.runCommand "water-drop.frag.qsb" {
+    nativeBuildInputs = [ pkgs.qt6.qtshadertools ];
+  } ''
+    qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o "$out" ${./shaders/water_drop.frag}
+  '';
 in
 {
-  home.packages = [ quickshellWithVideo pkgs.pipewire playbackMonitor systemStatus launcherBadgeMonitor bluetoothAgent imagePicker linkPreview ]
+  home.packages = [ quickshellWithVideo pkgs.pipewire playbackMonitor systemStatus meiTeam launcherBadgeMonitor bluetoothAgent imagePicker linkPreview ]
     ++ lib.optionals pkgs.stdenv.isLinux [
       pkgs.cava
       pkgs.libnotify
@@ -78,4 +89,6 @@ in
     "${config.dotfiles.directory}/quickshell/config";
   home.activation.publishIslandShader = publishShaderPathForLiveReload
     "${config.xdg.configHome}/quickshell-shaders/island-goo" islandShader;
+  home.activation.publishWaterDropShader = publishShaderPathForLiveReload
+    "${config.xdg.configHome}/quickshell-shaders/water-drop" waterDropShader;
 }
