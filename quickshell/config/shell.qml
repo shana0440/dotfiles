@@ -1,4 +1,6 @@
+import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import "Capture"
 import "Dock"
 import "Lock"
@@ -10,17 +12,33 @@ import "WindowSwitcher"
 import "Services" as Services
 
 ShellRoot {
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            const workspaceChanged = event.name === "workspacev2" || event.name === "activespecialv2"
+            const launcherOpened = event.name === "openlayer" && event.data === "vicinae"
+            if (!workspaceChanged && !launcherOpened) return
+            bar.closeMenus()
+            phone.close()
+            wallpaperPicker.close()
+            screenCapture.dismiss()
+            missionControl.close()
+            windowSwitcher.close()
+        }
+    }
+
     Services.SavedTheme {}
     Bar {
+        id: bar
         onMissionControlRequested: missionControl.show()
     }
     Dock { id: dock }
     WallpaperTransition {}
     WallpaperShuffle { id: wallpaperShuffle; locked: lock.locked }
-    WallpaperPicker { shuffle: wallpaperShuffle }
-    ScreenCapture {}
+    WallpaperPicker { id: wallpaperPicker; shuffle: wallpaperShuffle }
+    ScreenCapture { id: screenCapture }
     MissionControl { id: missionControl }
-    WindowSwitcher {}
+    WindowSwitcher { id: windowSwitcher }
     Phone { id: phone }
     Pet {
         phone: phone
