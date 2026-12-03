@@ -11,17 +11,24 @@ Scope {
 
     property bool opened: false
     readonly property real dropRadius: 30
-    readonly property real restReach: dropRadius + 22
-    readonly property real longestReach: dropRadius + 64
-    readonly property real followZone: longestReach + dropRadius + 24
-    readonly property real followSlack: dropRadius + 120
-    readonly property real edgeStripWidth: 2
+    readonly property real shortestReach: dropRadius * 0.6
+    readonly property real longestReach: dropRadius + 70
+    readonly property real sensingDistance: 190
+    readonly property real fullPullDistance: 44
+    readonly property real clickSlack: 6
     readonly property real topInset: 64
     readonly property real panelWidth: 360
     readonly property real panelMargin: 12
     readonly property real panelRadius: 20
-    readonly property bool near: tracker.containsMouse && win.width - tracker.pointerX <= followZone
-    readonly property bool dropShown: grow.value > 0.01 || morph.value > 0.01
+    readonly property real pointerX: cursor.globalX - (win.screen ? win.screen.x : 0)
+    readonly property real pointerY: cursor.globalY - (win.screen ? win.screen.y : 0)
+    readonly property real pointerDistance: win.width - pointerX
+    readonly property bool pointerAlongEdge: pointerY >= topInset && pointerY <= win.height && pointerX <= win.width
+    readonly property real wantedPull: pointerAlongEdge
+        ? Math.max(0, Math.min(1, (sensingDistance - pointerDistance) / (sensingDistance - fullPullDistance)))
+        : 0
+    readonly property real followY: Math.max(topInset + dropRadius, Math.min(win.height - dropRadius - panelMargin, pointerY))
+    readonly property bool dropShown: pull.value > 0.01 || morph.value > 0.01
 
     function open() {
         if (!opened) Services.MeiTeam.refresh()
@@ -43,7 +50,11 @@ Scope {
             return JSON.stringify({
                 open: root.opened,
                 dropShown: root.dropShown,
-                dropY: Math.round(lift.value),
+                pull: Math.round(pull.value * 100) / 100,
+                dropX: Math.round(win.dropX),
+                dropY: Math.round(head.value),
+                dropRadius: Math.round(win.dropRadius),
+                pointer: { x: Math.round(root.pointerX), y: Math.round(root.pointerY) },
                 loading: team.loading,
                 checkedAt: team.loaded ? team.checkedAt.toISOString() : null,
                 error: team.error,
@@ -53,27 +64,38 @@ Scope {
         }
     }
 
+    HyprlandCursor {
+        id: cursor
+        active: !root.opened
+        eager: root.dropShown || root.pointerDistance < root.sensingDistance * 2
+    }
+
     Components.Spring {
-        id: grow
-        to: root.near || root.opened ? 1 : 0
-        stiffness: Theme.Motion.liquidStiffness
-        damping: Theme.Motion.liquidDamping
+        id: pull
+        to: root.opened ? 1 : root.wantedPull
+        stiffness: 170
+        damping: 11
     }
 
     Components.Spring {
         id: reach
-        to: root.near && !root.opened
-            ? Math.max(root.restReach, Math.min(root.longestReach, win.width - tracker.pointerX))
-            : root.restReach
-        stiffness: Theme.Motion.liquidStiffness
-        damping: 14
+        to: Math.max(root.shortestReach, Math.min(root.longestReach, root.pointerDistance))
+        stiffness: 220
+        damping: 17
     }
 
     Components.Spring {
-        id: lift
-        to: Math.max(root.topInset + root.dropRadius, Math.min(win.height - root.dropRadius - root.panelMargin, tracker.pointerY))
-        stiffness: Theme.Motion.liquidStiffness
-        damping: 16
+        id: head
+        to: root.followY
+        stiffness: 260
+        damping: 21
+    }
+
+    Components.Spring {
+        id: neck
+        to: root.followY
+        stiffness: 70
+        damping: 12
     }
 
     Components.Spring {
@@ -90,8 +112,9 @@ Scope {
         exclusionMode: ExclusionMode.Ignore
         color: "transparent"
         mask: Region {
-            item: root.opened ? tracker : edgeStrip
-            Region { item: followArea }
+            item: root.opened ? tracker : null
+            Region { item: headHit; shape: RegionShape.Ellipse }
+            Region { item: neckHit }
         }
         WlrLayershell.layer: WlrLayer.Top
         WlrLayershell.namespace: "quickshell-sidebar"
@@ -101,27 +124,39 @@ Scope {
         readonly property real panelLeft: width - root.panelMargin - root.panelWidth
         readonly property real panelTop: root.topInset
         readonly property real panelHeight: height - root.topInset - root.panelMargin
-        readonly property real dropRadius: root.dropRadius * grow.value
-        readonly property real dropX: width - reach.value * grow.value
+        readonly property real swell: Math.max(0, pull.value)
+        readonly property real dropRadius: root.dropRadius * swell
+        readonly property real dropReach: reach.value * Math.pow(Math.min(1, swell), 1.6)
+        readonly property real dropX: width - dropReach
+        readonly property real stretch: Math.max(0, Math.min(1, (dropReach - dropRadius) / (root.longestReach - root.dropRadius)))
+        readonly property real verticalStretch: Math.min(0.3, Math.abs(head.velocity) / 3000)
+        readonly property real neckY: neck.value + (head.value - neck.value) * 0.35
+        readonly property bool grabbable: !root.opened && swell > 0.4
         readonly property real t: morph.value
 
         function mix(from, to) { return from + (to - from) * t }
-
-        Item {
-            id: edgeStrip
-            x: win.width - root.edgeStripWidth
-            y: root.topInset
-            width: root.edgeStripWidth
-            height: win.height - root.topInset
+        function onDrop(x, y) {
+            const dx = x - dropX, dy = y - head.value
+            const onHead = dx * dx + dy * dy <= Math.pow(dropRadius + root.clickSlack, 2)
+            const onNeck = x >= dropX && Math.abs(y - neckY) <= drop.neckHalfHeight + root.clickSlack
+            return onHead || onNeck
         }
 
         Item {
-            id: followArea
-            visible: root.near && !root.opened
-            x: win.width - root.followZone
-            y: tracker.pointerY - root.followSlack
-            width: visible ? root.followZone : 0
-            height: visible ? root.followSlack * 2 : 0
+            id: headHit
+            readonly property real size: win.grabbable ? (win.dropRadius + root.clickSlack) * 2 : 0
+            x: win.dropX - size / 2
+            y: head.value - size / 2
+            width: size
+            height: size
+        }
+
+        Item {
+            id: neckHit
+            x: win.dropX
+            y: win.neckY - drop.neckHalfHeight
+            width: win.grabbable ? win.width - win.dropX : 0
+            height: win.grabbable ? drop.neckHalfHeight * 2 : 0
         }
 
         WaterDrop {
@@ -130,37 +165,26 @@ Scope {
             visible: root.dropShown
             edge: win.width
             centerX: win.mix(win.dropX, win.panelLeft + root.panelWidth / 2)
-            centerY: win.mix(lift.value, win.panelTop + win.panelHeight / 2)
-            halfWidth: win.mix(win.dropRadius, root.panelWidth / 2)
-            halfHeight: win.mix(win.dropRadius, win.panelHeight / 2)
-            radius: win.mix(win.dropRadius, root.panelRadius)
-            neckHalfHeight: win.dropRadius * 1.3 * (1 - win.t)
-            neckBlend: Math.max(48, 2.4 * (reach.value * grow.value - win.dropRadius)) * grow.value * (1 - win.t)
+            centerY: win.mix(head.value, win.panelTop + win.panelHeight / 2)
+            halfWidth: win.mix(win.dropRadius * (1 - win.verticalStretch * 0.4), root.panelWidth / 2)
+            halfHeight: win.mix(win.dropRadius * (1 + win.verticalStretch), win.panelHeight / 2)
+            radius: win.mix(win.dropRadius * (1 + win.verticalStretch), root.panelRadius)
+            neckCenterY: win.mix(win.neckY, win.panelTop + win.panelHeight / 2)
+            neckHalfHeight: win.dropRadius * (1.35 - 0.75 * win.stretch) * (1 - win.t)
+            neckBlend: Math.max(36, 2.4 * (win.dropReach - win.dropRadius) + 16) * Math.sqrt(Math.min(1, win.swell)) * (1 - win.t)
         }
 
         MouseArea {
             id: tracker
 
-            property real pointerX: win.width
-            property real pointerY: win.height / 2
-
             anchors.fill: parent
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-            cursorShape: onDrop && !root.opened ? Qt.PointingHandCursor : Qt.ArrowCursor
-            readonly property bool onDrop: root.near && pointerX >= win.dropX - win.dropRadius - 6
+            cursorShape: !root.opened && containsMouse ? Qt.PointingHandCursor : Qt.ArrowCursor
 
-            function follow(mouse) {
-                if (root.opened) return
-                pointerX = mouse.x
-                pointerY = mouse.y
-            }
-
-            onPositionChanged: mouse => follow(mouse)
             onPressed: mouse => {
-                follow(mouse)
                 if (!root.opened) {
-                    if (mouse.button === Qt.LeftButton && onDrop) root.open()
+                    if (mouse.button === Qt.LeftButton && win.grabbable && win.onDrop(mouse.x, mouse.y)) root.open()
                     return
                 }
                 if (!panel.contains(mapToItem(panel, mouse.x, mouse.y)))

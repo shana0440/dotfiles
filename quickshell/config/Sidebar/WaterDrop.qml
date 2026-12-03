@@ -13,6 +13,7 @@ Item {
     required property real halfWidth
     required property real halfHeight
     required property real radius
+    required property real neckCenterY
     required property real neckHalfHeight
     required property real neckBlend
     property real clearness: Theme.Colors.clearness
@@ -22,8 +23,8 @@ Item {
         && GraphicsInfo.api !== GraphicsInfo.Unknown && GraphicsInfo.api !== GraphicsInfo.Software
         && GraphicsInfo.api !== GraphicsInfo.Null
     readonly property string shaderFile: shaderPath.text().trim()
-    readonly property real boxTop: Math.min(centerY - halfHeight, centerY - neckHalfHeight - neckBlend) - padding
-    readonly property real boxBottom: Math.max(centerY + halfHeight, centerY + neckHalfHeight + neckBlend) + padding
+    readonly property real boxTop: Math.min(centerY - halfHeight, neckCenterY - neckHalfHeight - neckBlend) - padding
+    readonly property real boxBottom: Math.max(centerY + halfHeight, neckCenterY + neckHalfHeight + neckBlend) + padding
     readonly property real boxLeft: centerX - halfWidth - padding
 
     ShaderEffect {
@@ -31,7 +32,7 @@ Item {
 
         x: root.boxLeft
         y: root.boxTop
-        width: root.edge + root.wallDepth - x
+        width: root.edge + root.wallDepth + 2 - x
         height: root.boxBottom - root.boxTop
         visible: root.shaded
 
@@ -41,7 +42,7 @@ Item {
         property color shadowColor: Theme.Colors.surfaceShadow(root.clearness)
         property vector4d drop: Qt.vector4d(root.centerX - x, root.centerY - y, root.halfWidth, root.halfHeight)
         property real dropRadius: root.radius
-        property vector4d wall: Qt.vector4d(root.edge + root.wallDepth / 2 - x, root.centerY - y,
+        property vector4d wall: Qt.vector4d(root.edge + root.wallDepth / 2 + 2 - x, root.neckCenterY - y,
             root.wallDepth / 2, root.neckHalfHeight)
         property real neckBlend: root.neckBlend
 
