@@ -123,6 +123,9 @@ All bindings are in `hyprland/hyprland.lua`. The main ones:
 - Tap `Super`: dashboard ([details](quickshell/config/Bar/README.md)).
 - Layers button in the status island at the right end of the bar: background apps
   ([details](quickshell/config/Bar/README.md#status-island)).
+- Right screen edge: point at it and a drop follows the pointer; click the
+  drop to open the mei team sidebar (workers and jobs). `Esc` or a click
+  outside closes it.
 - Dock at the bottom of the screen: one icon per open app, ordered by
   workspace, then left to right and top to bottom, with a dot per window.
   Click to focus the app, again to cycle its windows.

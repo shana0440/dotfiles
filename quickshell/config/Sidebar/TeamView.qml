@@ -1,0 +1,198 @@
+import QtQuick
+import "../Theme" as Theme
+import "../Services" as Services
+
+Item {
+    id: root
+
+    readonly property var team: Services.MeiTeam
+
+    function stateColor(state) {
+        return ({ busy: Theme.Colors.info, paused: Theme.Colors.warning })[state] ?? Theme.Colors.muted
+    }
+
+    function listText(items, empty) {
+        return items && items.length ? items.join(", ") : empty
+    }
+
+    component Label: Text {
+        color: Theme.Colors.foreground
+        font.family: Theme.Fonts.family
+        font.weight: Theme.Fonts.weight
+        font.pixelSize: 13
+        elide: Text.ElideRight
+    }
+
+    component Heading: Label {
+        color: Theme.Colors.muted
+        font.pixelSize: 12
+        topPadding: 8
+    }
+
+    component Detail: Row {
+        id: detail
+        property string name: ""
+        property string value: ""
+        width: parent.width
+        spacing: 8
+
+        Label {
+            width: 84
+            text: detail.name
+            color: Theme.Colors.muted
+            font.pixelSize: 11
+        }
+        Label {
+            width: detail.width - 92
+            text: detail.value
+            font.pixelSize: 11
+        }
+    }
+
+    component Card: Rectangle {
+        default property alias content: column.data
+        width: parent.width
+        height: column.implicitHeight + 20
+        radius: 12
+        color: Theme.Colors.highlight
+        border.width: 1
+        border.color: Theme.Colors.ring
+
+        Column {
+            id: column
+            x: 12
+            y: 10
+            width: parent.width - 24
+            spacing: 4
+        }
+    }
+
+    Flickable {
+        anchors.fill: parent
+        anchors.margins: 16
+        contentHeight: content.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+
+        Column {
+            id: content
+            width: parent.width
+            spacing: 8
+
+            Item {
+                width: parent.width
+                height: title.implicitHeight
+
+                Label {
+                    id: title
+                    text: "mei team"
+                    font.pixelSize: 16
+                }
+                Label {
+                    anchors.right: parent.right
+                    anchors.baseline: title.baseline
+                    text: root.team.loading ? "Refreshing" : root.team.loaded ? "Updated " + Qt.formatTime(root.team.checkedAt, "HH:mm") : ""
+                    color: Theme.Colors.muted
+                    font.pixelSize: 11
+                }
+            }
+
+            Label {
+                width: parent.width
+                visible: root.team.error !== ""
+                text: root.team.error
+                color: Theme.Colors.error
+                wrapMode: Text.Wrap
+                font.pixelSize: 12
+            }
+
+            Heading { text: "Workers" }
+
+            Repeater {
+                model: root.team.workers
+
+                Card {
+                    id: worker
+                    required property var modelData
+
+                    Item {
+                        width: parent.width
+                        height: workerName.implicitHeight
+
+                        Label {
+                            id: workerName
+                            width: parent.width - stateBadge.width - 8
+                            text: worker.modelData.name + "  \u00b7  " + worker.modelData.job
+                        }
+                        Rectangle {
+                            id: stateBadge
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: stateText.implicitWidth + 16
+                            height: 20
+                            radius: 10
+                            color: Qt.alpha(root.stateColor(worker.modelData.state), 0.18)
+
+                            Label {
+                                id: stateText
+                                anchors.centerIn: parent
+                                text: worker.modelData.state
+                                color: root.stateColor(worker.modelData.state)
+                                font.pixelSize: 11
+                            }
+                        }
+                    }
+                    Label {
+                        width: parent.width
+                        text: worker.modelData.card ? "#" + worker.modelData.card.id + "  " + worker.modelData.card.title : "No card"
+                        color: worker.modelData.card ? Theme.Colors.foreground : Theme.Colors.muted
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        font.pixelSize: 12
+                    }
+                }
+            }
+
+            Label {
+                visible: root.team.loaded && root.team.workers.length === 0 && root.team.error === ""
+                text: "No workers"
+                color: Theme.Colors.muted
+                font.pixelSize: 12
+            }
+
+            Heading { text: "Jobs" }
+
+            Repeater {
+                model: root.team.jobs
+
+                Card {
+                    id: job
+                    required property var modelData
+
+                    Label {
+                        width: parent.width
+                        text: job.modelData.name
+                    }
+                    Label {
+                        width: parent.width
+                        visible: !!job.modelData.error
+                        text: job.modelData.error ?? ""
+                        color: Theme.Colors.error
+                        wrapMode: Text.Wrap
+                        font.pixelSize: 11
+                    }
+                    Detail { name: "Model"; value: job.modelData.model ?? "" }
+                    Detail { name: "Takes from"; value: root.listText(job.modelData.takesFrom, "nothing") }
+                    Detail { name: "Requires tags"; value: root.listText(job.modelData.requiresTags, "none") }
+                }
+            }
+
+            Label {
+                visible: root.team.loaded && root.team.jobs.length === 0
+                text: "No jobs"
+                color: Theme.Colors.muted
+                font.pixelSize: 12
+            }
+        }
+    }
+}
