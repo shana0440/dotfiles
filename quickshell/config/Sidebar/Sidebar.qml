@@ -35,7 +35,7 @@ Scope {
         if (!opened) Services.MeiTeam.refresh()
         opened = true
     }
-    function close() { opened = false }
+    function close() { if (teamView.requestClose()) opened = false }
     function toggle() {
         if (opened) close(); else open()
     }
@@ -46,6 +46,12 @@ Scope {
         function close(): void { root.close() }
         function toggle(): void { root.toggle() }
         function refresh(): void { Services.MeiTeam.refresh() }
+        function createJob(): void { root.open(); teamView.createJob() }
+        function jobDraft(json: string): void { teamView.setDraft(JSON.parse(json)) }
+        function saveJob(): void { teamView.save() }
+        function cancelJob(): void { teamView.cancel() }
+        function discardJob(): void { teamView.discard() }
+        function continueJob(): void { teamView.continueEditing() }
         function state(): string {
             const team = Services.MeiTeam
             return JSON.stringify({
@@ -61,7 +67,8 @@ Scope {
                 checkedAt: team.loaded ? team.checkedAt.toISOString() : null,
                 error: team.error,
                 workers: team.workers,
-                jobs: team.jobs
+                jobs: team.jobs,
+                jobForm: teamView.formState
             })
         }
     }
@@ -209,6 +216,8 @@ Scope {
             Keys.onEscapePressed: root.close()
 
             TeamView {
+                id: teamView
+                onCloseRequested: root.opened = false
                 x: win.panelLeft - panel.x
                 y: win.panelTop - panel.y
                 width: root.panelWidth

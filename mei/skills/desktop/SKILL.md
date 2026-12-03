@@ -21,6 +21,18 @@ description: Control the user's Linux desktop (Hyprland and the Quickshell deskt
   and jobs; `open`, `close`, `toggle`, `refresh`). Each has a `state` function
   that reads it. Leave the rest to the shell itself.
 
+### Create a job
+
+Call `sidebar createJob`, then `sidebar jobDraft '<JSON>'` with `name`, `model`
+(`provider/id`), `takesFrom`, `requiresTags` and multiline `instructions`; call
+`saveJob`. Read `state`'s `jobForm` for the draft, choices, errors and save outcome.
+`cancelJob` and closing a dirty form prompt for `continueJob` or `discardJob`.
+Names are fixed after creation; duplicates require another name.
+
+For direct configuration automation, run `mei-job options` or `mei-job create
+'<JSON>'` with the same draft. Both honor `MEI_HOME`; create returns JSON describing
+disk/runtime state and reload recovery.
+
 ## Act
 
 | To | Run |
