@@ -270,7 +270,10 @@ Item {
             try {
                 const result = JSON.parse(saveOutput.text)
                 root.outcome = result
-                if (result.conflict === "job") root.withJob(result.job, result.current)
+                if (result.conflict === "job") {
+                    root.withJob(result.job, result.current)
+                    if (root.editing) root.conflict = { name: root.editing, version: root.baseVersion }
+                }
                 if (result.conflict === "worker") root.conflict = { name: root.request.name, version: result.version }
                 if (exitCode !== 0 || !result.ok) {
                     root.error = result.error || saveErrors.text || "Save failed. Check disk and runtime state before retrying."

@@ -73,7 +73,8 @@ it with `workerDraft` (set `job` to see the new `inherited` values; set `model`,
 `takesFrom` or `requiresTags` to `null` to restore inheritance), then `saveWorker`.
 Changes, including `paused`, apply from the worker's next card. Save, cancel and
 conflicts work as when creating; a conflict also arises when the file changed on disk
-since loading, and Discard on a worker deleted elsewhere closes the form. Outside
+since loading or the job's inherited values changed after you reviewed them (Overwrite
+keeps the draft with the new values; Discard reloads the worker), and Discard on a worker deleted elsewhere closes the form. Outside
 the sidebar, pass the `version` from `mei-worker load <name>` to
 `mei-worker update '<JSON>'` (or `-`), with `null` to recreate a deleted worker.
 
