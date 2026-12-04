@@ -17,13 +17,18 @@ Item {
     property var conflict: null
     property var savedDraft: emptyDraft
     property string loadedFrom: ""
+    property string editing: ""
+    property string baseVersion: ""
+    property var heldCard: null
     property var request: null
     readonly property bool busy: saveProcess.running || loadProcess.running
+    readonly property bool loading: loadProcess.running
+    readonly property bool unloaded: editing !== "" && baseVersion === ""
     readonly property bool loadingChoices: optionsProcess.running
     readonly property bool modelSuggestionsOpen: modelField.suggestionsOpen
     readonly property string job: jobField.currentIndex >= 0 ? jobField.currentText : ""
     readonly property var inherited: choices.jobs[job] ?? null
-    readonly property bool duplicateName: choices.workers.includes(nameField.text)
+    readonly property bool duplicateName: editing === "" && choices.workers.includes(nameField.text)
     readonly property var draft: ({
         name: nameField.text,
         job: job,
@@ -41,6 +46,7 @@ Item {
     readonly property bool dirty: tagPicker.pending !== "" || JSON.stringify(draft) !== JSON.stringify(savedDraft)
     signal finished(bool closeSidebar)
     signal saved(string name)
+    signal gone(string name)
     onErrorChanged: if (error) Qt.callLater(scrollToEnd)
 
     function scrollToEnd() {
@@ -48,19 +54,32 @@ Item {
         scroller.contentY = Math.max(0, scroller.contentHeight - scroller.height)
     }
 
-    function start() {
+    function start(name, card) {
+        editing = name
+        heldCard = card
+        baseVersion = ""
         choices = noChoices
         setDraft({})
-        savedDraft = emptyDraft
+        savedDraft = JSON.parse(JSON.stringify(draft))
         loadedFrom = ""
         conflict = null
         confirmDiscard = false
         error = ""
         outcome = null
+        scroller.contentY = 0
+        if (name) {
+            load(name)
+            return
+        }
         optionsLaunch.restart()
         optionsProcess.running = true
-        scroller.contentY = 0
         nameField.forceActiveFocus()
+    }
+
+    function load(name) {
+        loadProcess.command = ["mei-worker", "load", name]
+        loadLaunch.restart()
+        loadProcess.running = true
     }
 
     function readInstructions(offset, limit) {
@@ -79,7 +98,7 @@ Item {
     }
 
     function setDraft(value) {
-        nameField.text = value.name ?? ""
+        nameField.text = editing || (value.name ?? "")
         requestedJob = value.job ?? ""
         jobField.currentIndex = jobField.find(requestedJob)
         pausedField.checked = value.paused ?? true
@@ -121,12 +140,12 @@ Item {
     }
 
     function save() {
-        if (busy || loadingChoices || confirmDiscard || conflict) return
+        if (busy || loadingChoices || unloaded || confirmDiscard || conflict) return
         if (duplicateName) {
             error = "A worker named “" + nameField.text + "” already exists. Choose another name; nothing was saved."
             return
         }
-        submit(null)
+        submit(editing ? baseVersion : null)
     }
 
     function overwrite() {
@@ -138,14 +157,20 @@ Item {
         if (busy || confirmDiscard || !conflict) return
         error = ""
         outcome = null
-        loadProcess.command = ["mei-worker", "load", conflict.name]
-        loadLaunch.restart()
-        loadProcess.running = true
+        load(conflict.name)
+    }
+
+    function loadFailed(reason) {
+        error = "Could not load the current settings: " + reason + (conflict ? "\nYour draft is kept. Retry Discard, or Overwrite." : "\nCancel, then edit the worker again.")
     }
 
     function loaded(result) {
         if (!result.ok && !result.removed) {
-            error = "Could not load the current settings: " + (result.error || "unknown error") + "\nYour draft is kept. Retry Discard, or Overwrite."
+            loadFailed(result.error || "unknown error")
+            return
+        }
+        if (result.removed && editing) {
+            gone(editing)
             return
         }
         choices = { columns: result.columns, tags: result.tags, models: result.models, jobs: result.jobs, workers: result.workers }
@@ -156,7 +181,8 @@ Item {
         }
         setDraft(result.worker)
         savedDraft = JSON.parse(JSON.stringify(draft))
-        loadedFrom = result.worker.name
+        baseVersion = result.version
+        loadedFrom = editing ? "" : result.worker.name
         error = result.warning
     }
 
@@ -170,7 +196,7 @@ Item {
         if (overrideTags.checked) tagPicker.commit()
         error = ""
         outcome = null
-        request = Object.assign({}, draft, { reviewedJob: inherited, overwrite: version })
+        request = Object.assign({}, draft, { reviewedJob: inherited }, editing ? { version: version } : { overwrite: version })
         saveProcess.stdinEnabled = true
         saveLaunch.restart()
         saveProcess.running = true
@@ -195,7 +221,7 @@ Item {
     Timer {
         id: loadLaunch
         interval: 2000
-        onTriggered: if (!loadProcess.running) root.error = "Could not start mei-worker to load the current settings. Your draft is kept. Check that mei-worker is installed and executable, then retry Discard."
+        onTriggered: if (!loadProcess.running) root.loadFailed("mei-worker did not start. Check that it is installed and executable.")
     }
 
     Process {
@@ -207,7 +233,7 @@ Item {
             try {
                 root.loaded(JSON.parse(loadOutput.text))
             } catch (failure) {
-                root.error = "Could not load the current settings: " + (loadErrors.text || failure) + "\nYour draft is kept. Retry Discard, or Overwrite."
+                root.loadFailed(loadErrors.text || failure)
             }
         }
     }
@@ -232,7 +258,7 @@ Item {
 
     Process {
         id: saveProcess
-        command: ["mei-worker", "create", "-"]
+        command: ["mei-worker", root.editing ? "update" : "create", "-"]
         onStarted: {
             saveLaunch.stop()
             write(JSON.stringify(root.request))
@@ -277,12 +303,18 @@ Item {
             spacing: 8
             enabled: !root.busy
 
-            Caption { text: "Create worker"; font.pixelSize: 16 }
+            Caption { text: root.editing ? "Edit worker" : "Create worker"; font.pixelSize: 16 }
             Caption { text: "Name is fixed after creation."; color: Theme.Colors.muted }
+            Caption {
+                visible: root.editing !== ""
+                text: (root.heldCard ? "Holds #" + root.heldCard.id + ", which keeps running. " : "") + "Changes apply from this worker's next card."
+                color: Theme.Colors.muted
+            }
             Caption { text: "Name" }
             Field {
                 id: nameField
                 Accessible.name: "Worker name"
+                readOnly: root.editing !== ""
                 width: parent.width
                 placeholderText: "e.g. ada"
                 selectByMouse: true
@@ -357,15 +389,19 @@ Item {
             InstructionsField { id: instructionsField; accessibleName: "Worker instructions"; placeholderText: "Anything this worker does differently" }
 
             Choice { id: pausedField; text: "Paused"; checked: true }
-            Caption { text: "New workers start paused and take no cards. Check the settings, then enable the worker by clearing Paused or with “mei worker resume”."; color: Theme.Colors.muted }
+            Caption {
+                text: root.editing ? "A paused worker takes no new cards; a card it holds keeps running."
+                    : "New workers start paused and take no cards. Check the settings, then enable the worker by clearing Paused or with “mei worker resume”."
+                color: Theme.Colors.muted
+            }
 
             Caption { visible: root.error !== ""; text: root.error; color: Theme.Colors.error }
-            Caption { visible: root.busy; text: "Saving and reloading mei…" }
+            Caption { visible: root.busy; text: root.loading ? "Loading the current settings…" : "Saving and reloading mei…" }
             Column {
                 width: parent.width
                 spacing: 8
                 visible: root.confirmDiscard
-                Caption { text: "Discard this unsaved worker?"; color: Theme.Colors.warning }
+                Caption { text: root.editing ? "Discard your changes to “" + root.editing + "”?" : "Discard this unsaved worker?"; color: Theme.Colors.warning }
                 Row {
                     spacing: 8
                     ActionButton { text: "Continue editing"; onClicked: root.confirmDiscard = false }
@@ -381,7 +417,7 @@ Item {
             Row {
                 visible: root.conflict === null && !root.confirmDiscard
                 spacing: 8
-                ActionButton { text: "Save worker"; enabled: !root.loadingChoices; onClicked: root.save() }
+                ActionButton { text: root.editing ? "Save changes" : "Save worker"; enabled: !root.loadingChoices && !root.unloaded; onClicked: root.save() }
                 ActionButton { text: "Cancel"; onClicked: root.requestLeave(false) }
             }
         }
