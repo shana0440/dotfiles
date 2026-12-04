@@ -163,15 +163,15 @@ def job_path(name):
 
 def references(name):
     directory = home() / "workers"
-    if not directory.exists():
-        return []
     try:
         entries = sorted(os.scandir(directory), key=lambda entry: entry.name)
+    except FileNotFoundError:
+        return []
     except OSError as error:
         raise ValueError(f"Could not read the workers folder, so job references are unknown: {error}") from error
     found = []
     for entry in entries:
-        if entry.name.startswith(".") or not entry.name.endswith(".toml"):
+        if not entry.name.endswith(".toml"):
             continue
         worker = entry.name.removesuffix(".toml")
         try:
@@ -213,11 +213,11 @@ def put_back(detached, path):
     return "restored", ""
 
 
-def current_references(name):
+def late_references(name):
     try:
-        return references(name)
-    except ValueError:
-        return []
+        return references(name), ""
+    except ValueError as error:
+        return [], f"Could not tell which workers use it now: {error}"
 
 
 def delete(name):
@@ -255,7 +255,7 @@ def delete(name):
         return result
     disk, note = put_back(detached, path)
     second_failure = reload()
-    workers = current_references(name)
+    workers, scan_error = late_references(name)
     result = {
         "ok": False,
         "error": "\n".join(filter(None, [
@@ -263,6 +263,7 @@ def delete(name):
             note if disk != "restored" else f'Job "{name}" was restored; unrelated files were not changed.',
             note if disk == "restored" else "",
             f"Recovery reload failed: {second_failure}. Runtime state is uncertain." if second_failure else "Recovery reload succeeded; runtime matches current disk settings.",
+            scan_error,
         ])),
         "disk": disk,
         "runtime": "uncertain" if second_failure else "reloaded",
