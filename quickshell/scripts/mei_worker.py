@@ -167,22 +167,23 @@ class Outcome(Exception):
 
 def replace(path, name, content, confirmed, editing):
     previous = detach(path, ".replaced-worker-")
-    stale = failure = "it changed after you were shown it"
+    failure = "it changed after you were shown it"
+    stale = True
     try:
         if version(previous.read_bytes()) == confirmed:
             identity, warning = publish(path, content)
             return identity, previous, warning
     except FileExistsError:
-        failure = "another version appeared while overwriting"
+        failure, stale = "another version appeared while overwriting", False
     except OSError as error:
-        failure = str(error)
+        failure, stale = str(error), False
     problem, cleanup = restore(path, previous)
     if problem and path.exists():
         raise Outcome({**conflict(path, name, editing), "error": f"Did not overwrite: {failure}. {problem}", "recoveryArtifact": str(previous)})
     if problem:
         raise Outcome({"ok": False, "error": f"Did not overwrite: {failure}. {problem}", "disk": "unrecovered", "recoveryArtifact": str(previous), "runtime": "unchanged"})
     current = conflict(path, name, editing)
-    error = current["error"] if editing and failure == stale else f"Did not overwrite: {failure}. The version on disk was left in place; check it, then Overwrite or Discard."
+    error = current["error"] if editing and stale else f"Did not overwrite: {failure}. The version on disk was left in place; check it, then Overwrite or Discard."
     raise Outcome({**current, "error": error + (f" {cleanup}" if cleanup else ""), "warning": cleanup})
 
 
@@ -194,6 +195,9 @@ def restore(path, previous):
     except OSError as error:
         return f"Could not restore the version you overwrote from {previous}: {error}", ""
     return "", remove(previous, "the backup of the version you overwrote")
+
+
+DELETED = "The worker file was deleted elsewhere while reloading; it stays deleted on disk."
 
 
 def rollback(path, identity, content):
@@ -208,7 +212,7 @@ def rollback(path, identity, content):
             os.replace(path, detached)
         except FileNotFoundError:
             detached.unlink()
-            return "", None
+            return DELETED, None
         if unchanged(detached, identity, content):
             return "", str(detached)
         try:
@@ -217,7 +221,7 @@ def rollback(path, identity, content):
             return "An external replacement raced recovery; current file retained.", str(detached)
         return "An external edit raced recovery; that version was restored untouched.", str(detached)
     except FileNotFoundError:
-        return "", str(detached) if detached and detached.exists() else None
+        return DELETED, str(detached) if detached and detached.exists() else None
     except OSError as error:
         return str(error), str(detached) if detached and detached.exists() else None
 
