@@ -8,17 +8,32 @@ Item {
 
     readonly property var team: Services.MeiTeam
     property bool creating: false
+    property string deleting: ""
     property string notice: ""
     readonly property var formState: ({ creating: creating, dirty: form.dirty, busy: form.busy, confirmDiscard: form.confirmDiscard, error: form.error, draft: form.draftPreview, modelSuggestionsOpen: form.modelSuggestionsOpen, choices: form.choices, outcome: form.outcome })
+    readonly property var deleteState: deleting ? deleteView.snapshot : null
     signal closeRequested()
 
     function createJob() {
-        if (creating) return
+        if (creating || deleting) return
         creating = true
         notice = ""
         form.start()
     }
-    function requestClose() { return creating ? form.requestLeave(true) : true }
+    function requestClose() {
+        if (creating) return form.requestLeave(true)
+        if (deleteView.busy) return false
+        deleting = ""
+        return true
+    }
+    function deleteJob(name) {
+        if (creating || deleting) return
+        deleting = name
+        notice = ""
+        deleteView.start(name)
+    }
+    function confirmDelete() { if (deleting) deleteView.confirm() }
+    function cancelDelete() { if (deleting) deleteView.cancel() }
     function setDraft(value) { if (creating) form.setDraft(value) }
     function readInstructions(offset, limit) { return form.readInstructions(offset, limit) }
     function save() { if (creating) form.save() }
@@ -37,6 +52,18 @@ Item {
         onSaved: name => {
             root.creating = false
             root.notice = "Created job “" + name + "”. mei reloaded."
+            root.team.refresh()
+        }
+    }
+
+    JobDelete {
+        id: deleteView
+        anchors.fill: parent
+        visible: root.deleting !== ""
+        onFinished: root.deleting = ""
+        onDeleted: name => {
+            root.deleting = ""
+            root.notice = "Deleted job “" + name + "”. mei reloaded."
             root.team.refresh()
         }
     }
@@ -102,7 +129,7 @@ Item {
     }
 
     Flickable {
-        visible: !root.creating
+        visible: !root.creating && root.deleting === ""
         anchors.fill: parent
         anchors.margins: 16
         contentHeight: content.implicitHeight
@@ -224,9 +251,24 @@ Item {
                     id: job
                     required property var modelData
 
-                    Label {
+                    Item {
                         width: parent.width
-                        text: job.modelData.name
+                        height: 28
+                        Label {
+                            width: parent.width - deleteButton.width - 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: job.modelData.name
+                        }
+                        Button {
+                            id: deleteButton
+                            anchors.right: parent.right
+                            text: "Delete"
+                            Accessible.name: "Delete job " + job.modelData.name
+                            implicitHeight: 28
+                            palette.buttonText: Theme.Colors.foreground
+                            background: Rectangle { radius: 6; color: Theme.Colors.background; border.color: deleteButton.activeFocus ? Theme.Colors.info : Theme.Colors.ring }
+                            onClicked: root.deleteJob(job.modelData.name)
+                        }
                     }
                     Label {
                         width: parent.width

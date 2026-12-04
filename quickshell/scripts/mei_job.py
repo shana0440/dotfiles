@@ -155,14 +155,121 @@ def create(draft):
     }
 
 
+def job_path(name):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", name):
+        raise ValueError(f'"{name}" is not a job name.')
+    return home() / "jobs" / f"{name}.toml"
+
+
+def references(name):
+    directory = home() / "workers"
+    if not directory.exists():
+        return []
+    try:
+        entries = sorted(os.scandir(directory), key=lambda entry: entry.name)
+    except OSError as error:
+        raise ValueError(f"Could not read the workers folder, so job references are unknown: {error}") from error
+    found = []
+    for entry in entries:
+        if entry.name.startswith(".") or not entry.name.endswith(".toml"):
+            continue
+        worker = entry.name.removesuffix(".toml")
+        try:
+            settings = tomllib.loads(Path(entry.path).read_text())
+        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+            raise ValueError(f'Could not read worker "{worker}", so its job is unknown: {error}') from error
+        if not isinstance(settings.get("job"), str):
+            raise ValueError(f'Worker "{worker}" names no job, so its job is unknown.')
+        if settings["job"] == name:
+            found.append({"name": worker, "paused": settings.get("paused") is True})
+    return found
+
+
+def blocked(name, workers):
+    names = ", ".join(worker["name"] + (" (paused)" if worker["paused"] else "") for worker in workers)
+    return {"ok": False, "blocked": True, "workers": workers, "disk": "unchanged",
+            "error": f'Job "{name}" is used by {names}. Move or delete those workers first; nothing was deleted.'}
+
+
+def check(name):
+    path = job_path(name)
+    if not path.exists():
+        raise ValueError(f'Job "{name}" no longer exists.')
+    workers = references(name)
+    return blocked(name, workers) if workers else {"ok": True, "name": name, "workers": []}
+
+
+def put_back(detached, path):
+    try:
+        os.link(detached, path, follow_symlinks=False)
+    except FileExistsError:
+        return f"A new job file appeared at {path}; it was kept and the deleted definition is retained at {detached}."
+    except OSError as error:
+        return f"Could not restore {path}: {error}. The deleted definition is retained at {detached}."
+    try:
+        detached.unlink()
+    except OSError as error:
+        return f"Restored {path}, but could not remove the copy {detached}: {error}"
+    return ""
+
+
+def delete(name):
+    try:
+        status = check(name)
+    except ValueError as error:
+        raise ValueError(f"{error} Nothing was deleted.") from error
+    if not status["ok"]:
+        return status
+    path = job_path(name)
+    fd, temporary = tempfile.mkstemp(prefix=".delete-job-", dir=path.parent)
+    os.close(fd)
+    detached = Path(temporary)
+    try:
+        os.replace(path, detached)
+    except OSError:
+        detached.unlink()
+        raise
+    try:
+        workers = references(name)
+    except (OSError, ValueError) as error:
+        recovery = put_back(detached, path)
+        return {"ok": False, "error": f"{error} Nothing was deleted." + (f"\nRecovery failed: {recovery}" if recovery else ""),
+                "disk": "unrecovered" if recovery else "unchanged"}
+    if workers:
+        recovery = put_back(detached, path)
+        return blocked(name, workers) | ({"error": f"Recovery failed: {recovery}", "disk": "unrecovered"} if recovery else {})
+    failure = reload()
+    if not failure:
+        try:
+            detached.unlink()
+        except OSError as error:
+            return {"ok": True, "name": name, "disk": "deleted", "runtime": "reloaded",
+                    "warning": f"Could not remove the hidden copy {detached}: {error}"}
+        return {"ok": True, "name": name, "disk": "deleted", "runtime": "reloaded"}
+    recovery = put_back(detached, path)
+    second_failure = reload()
+    return {
+        "ok": False,
+        "error": f"Reload failed: {failure}\n" +
+                 (f"Recovery failed: {recovery}\n" if recovery else f'Job "{name}" was restored; unrelated files were not changed.\n') +
+                 (f"Recovery reload failed: {second_failure}. Runtime state is uncertain." if second_failure else "Recovery reload succeeded; runtime matches current disk settings."),
+        "disk": "unrecovered" if recovery else "restored",
+        "runtime": "uncertain" if second_failure else "reloaded",
+    }
+
+
 def main():
     try:
         if sys.argv[1:] == ["options"]:
             result = options()
+        elif len(sys.argv) == 3 and sys.argv[1] == "check":
+            result = check(sys.argv[2])
+        elif len(sys.argv) == 3 and sys.argv[1] == "delete":
+            result = delete(sys.argv[2])
         elif len(sys.argv) == 3 and sys.argv[1] == "create":
             result = create(json.load(sys.stdin) if sys.argv[2] == "-" else json.loads(sys.argv[2]))
         else:
-            raise ValueError("Usage: mei-job options | mei-job create '<JSON draft>' | mei-job create - < draft.json")
+            raise ValueError("Usage: mei-job options | mei-job create '<JSON draft>' | mei-job create - < draft.json | mei-job check <job> | mei-job delete <job>")
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         result = {"ok": False, "error": str(error), "disk": "unchanged"}
     print(json.dumps(result))
