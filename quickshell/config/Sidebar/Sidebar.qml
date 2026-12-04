@@ -62,6 +62,9 @@ Scope {
         function continueWorker(): void { teamView.continueWorker() }
         function overwriteWorker(): void { teamView.overwriteWorker() }
         function discardWorkerConflict(): void { teamView.discardWorkerConflict() }
+        function deleteWorker(name: string): void { root.open(); teamView.deleteWorker(name) }
+        function confirmDeleteWorker(): void { teamView.confirmDeleteWorker() }
+        function cancelDeleteWorker(): void { teamView.cancelDeleteWorker() }
         function state(): string {
             const team = Services.MeiTeam
             return JSON.stringify({
@@ -79,7 +82,8 @@ Scope {
                 workers: team.workers,
                 jobs: team.jobs,
                 jobForm: teamView.formState,
-                workerForm: teamView.workerFormState
+                workerForm: teamView.workerFormState,
+                workerDelete: teamView.workerDeleteState
             })
         }
     }

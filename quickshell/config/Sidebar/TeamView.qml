@@ -9,13 +9,24 @@ Item {
     readonly property var team: Services.MeiTeam
     property bool creating: false
     property bool creatingWorker: false
+    property string deletingWorker: ""
     property string notice: ""
     readonly property var formState: ({ creating: creating, dirty: form.dirty, busy: form.busy, confirmDiscard: form.confirmDiscard, error: form.error, draft: form.draftPreview, modelSuggestionsOpen: form.modelSuggestionsOpen, choices: form.choices, outcome: form.outcome })
     readonly property var workerFormState: ({ creating: creatingWorker, dirty: workerForm.dirty, busy: workerForm.busy, loadingChoices: workerForm.loadingChoices, confirmDiscard: workerForm.confirmDiscard, duplicateName: workerForm.duplicateName, conflict: workerForm.conflict, loadedFrom: workerForm.loadedFrom, error: workerForm.error, draft: workerForm.draftPreview, inherited: workerForm.inherited, modelSuggestionsOpen: workerForm.modelSuggestionsOpen, choices: workerForm.choices, outcome: workerForm.outcome })
+    readonly property var workerDeleteState: deletingWorker ? workerDelete.snapshot : null
     signal closeRequested()
 
+    function deleteWorker(name) {
+        if (creating || creatingWorker || deletingWorker || workerDelete.loading) return
+        deletingWorker = name
+        notice = ""
+        workerDelete.start(name)
+    }
+    function confirmDeleteWorker() { if (deletingWorker) workerDelete.confirm() }
+    function cancelDeleteWorker() { if (deletingWorker) workerDelete.cancel() }
+
     function createWorker() {
-        if (creating || creatingWorker) return
+        if (creating || creatingWorker || deletingWorker) return
         creatingWorker = true
         notice = ""
         workerForm.start()
@@ -30,12 +41,18 @@ Item {
     function discardWorkerConflict() { if (creatingWorker) workerForm.discardConflict() }
 
     function createJob() {
-        if (creating || creatingWorker) return
+        if (creating || creatingWorker || deletingWorker) return
         creating = true
         notice = ""
         form.start()
     }
-    function requestClose() { return creating ? form.requestLeave(true) : creatingWorker ? workerForm.requestLeave(true) : true }
+    function requestClose() {
+        if (creating) return form.requestLeave(true)
+        if (creatingWorker) return workerForm.requestLeave(true)
+        if (workerDelete.busy) return false
+        deletingWorker = ""
+        return true
+    }
     function setDraft(value) { if (creating) form.setDraft(value) }
     function readInstructions(offset, limit) { return form.readInstructions(offset, limit) }
     function save() { if (creating) form.save() }
@@ -69,6 +86,18 @@ Item {
         onSaved: name => {
             root.creatingWorker = false
             root.notice = (workerForm.outcome.disk === "overwritten" ? "Overwrote" : "Created") + " worker “" + name + "”" + (workerForm.draft.paused ? ", paused until you enable it" : "") + ". mei reloaded." + (workerForm.outcome.warning ? " " + workerForm.outcome.warning : "")
+            root.team.refresh()
+        }
+    }
+
+    WorkerDelete {
+        id: workerDelete
+        anchors.fill: parent
+        visible: root.deletingWorker !== ""
+        onFinished: root.deletingWorker = ""
+        onDeleted: name => {
+            root.deletingWorker = ""
+            root.notice = "Deleted worker “" + name + "”. mei reloaded."
             root.team.refresh()
         }
     }
@@ -134,7 +163,7 @@ Item {
     }
 
     Flickable {
-        visible: !root.creating && !root.creatingWorker
+        visible: !root.creating && !root.creatingWorker && root.deletingWorker === ""
         anchors.fill: parent
         anchors.margins: 16
         contentHeight: content.implicitHeight
@@ -204,16 +233,18 @@ Item {
 
                     Item {
                         width: parent.width
-                        height: workerName.implicitHeight
+                        height: Math.max(workerName.implicitHeight, 28)
 
                         Label {
                             id: workerName
-                            width: parent.width - stateBadge.width - 8
+                            width: parent.width - stateBadge.width - deleteWorkerButton.width - 16
+                            anchors.verticalCenter: parent.verticalCenter
                             text: worker.modelData.name + "  \u00b7  " + worker.modelData.job
                         }
                         Rectangle {
                             id: stateBadge
-                            anchors.right: parent.right
+                            anchors.right: deleteWorkerButton.left
+                            anchors.rightMargin: 8
                             anchors.verticalCenter: parent.verticalCenter
                             width: stateText.implicitWidth + 16
                             height: 20
@@ -227,6 +258,17 @@ Item {
                                 color: root.stateColor(worker.modelData.state)
                                 font.pixelSize: 11
                             }
+                        }
+                        Button {
+                            id: deleteWorkerButton
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Delete"
+                            Accessible.name: "Delete worker " + worker.modelData.name
+                            implicitHeight: 28
+                            palette.buttonText: Theme.Colors.foreground
+                            background: Rectangle { radius: 6; color: Theme.Colors.background; border.color: deleteWorkerButton.activeFocus ? Theme.Colors.info : Theme.Colors.ring }
+                            onClicked: root.deleteWorker(worker.modelData.name)
                         }
                     }
                     Label {
