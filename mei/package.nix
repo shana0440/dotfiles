@@ -19,6 +19,7 @@ pkgs.stdenv.mkDerivation {
     cp -r daemon prompts template node_modules package.json "$out/lib/mei/"
     makeWrapper ${nodejs}/bin/node "$out/bin/mei" --add-flags "$out/lib/mei/daemon/cli.ts"
     makeWrapper ${nodejs}/bin/node "$out/bin/mei-daemon" --add-flags "$out/lib/mei/daemon/main.ts"
+    makeWrapper ${nodejs}/bin/node "$out/bin/mei-mcp" --add-flags "$out/lib/mei/daemon/mcp.ts"
     runHook postInstall
   '';
 
