@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
-import Quickshell.Io
 import "../Theme" as Theme
+import "../Services" as Services
 
 Item {
     id: root
@@ -11,8 +11,8 @@ Item {
     property string error: ""
     property bool referencesChanged: false
     property var outcome: null
-    readonly property bool loading: checkProcess.running
-    readonly property bool busy: deleteProcess.running
+    readonly property bool loading: checker.running
+    readonly property bool busy: deleter.running
     property bool checked: false
     readonly property bool deletable: name !== "" && !loading && !busy && error === "" && checked && workers.length === 0
     readonly property var snapshot: ({ name: name, loading: loading, busy: busy, deletable: deletable, workers: workers, referencesChanged: referencesChanged, error: error, outcome: outcome })
@@ -26,13 +26,13 @@ Item {
         referencesChanged = false
         outcome = null
         checked = false
-        run(checkProcess, ["mei-job", "check", job])
+        checker.run(["job", "show", job])
     }
 
     function confirm() {
         if (!deletable) return
         outcome = null
-        run(deleteProcess, ["mei-job", "delete", name])
+        deleter.run(["job", "delete", name])
     }
 
     function cancel() {
@@ -40,56 +40,33 @@ Item {
         finished()
     }
 
-    function run(process, command) {
-        process.command = command
-        launch.restart()
-        process.running = true
+    function paused(worker) {
+        return Services.MeiTeam.workers.find(entry => entry.name === worker)?.paused ?? false
     }
 
-    function receive(text, exitCode) {
-        try {
-            const result = JSON.parse(text)
-            if (exitCode !== 0 && result.ok) throw new Error("mei-job exited with " + exitCode)
-            return result
-        } catch (failure) {
-            return { ok: false, error: "mei-job gave no readable result; disk and runtime state are unknown. Check before retrying. " + failure }
+    Services.MeiCommand {
+        id: checker
+        onReplied: job => {
+            root.workers = job.workers.map(worker => ({ name: worker, paused: root.paused(worker) }))
+            root.checked = true
         }
+        onRefused: error => root.error = error
     }
 
-    Timer {
-        id: launch
-        interval: 2000
-        onTriggered: root.error = "Could not start mei-job. Nothing was deleted. Check that mei-job is installed and executable."
-    }
-
-    Process {
-        id: checkProcess
-        onStarted: launch.stop()
-        stdout: StdioCollector { id: checkOutput }
-        onExited: exitCode => {
-            const result = root.receive(checkOutput.text, exitCode)
-            root.workers = result.workers ?? []
-            root.error = result.blocked ? "" : result.error ?? ""
-            root.checked = result.ok || !!result.blocked
+    Services.MeiCommand {
+        id: deleter
+        onReplied: () => {
+            root.outcome = { ok: true }
+            root.deleted(root.name)
         }
-    }
-
-    Process {
-        id: deleteProcess
-        onStarted: launch.stop()
-        stdout: StdioCollector { id: deleteOutput }
-        onExited: exitCode => {
-            const result = root.receive(deleteOutput.text, exitCode)
-            root.outcome = result
-            if (result.ok) {
-                root.deleted(root.name)
+        onRefused: (error, reason) => {
+            root.outcome = { ok: false, error: error, reason: reason }
+            if (reason !== "blocked") {
+                root.error = error
                 return
             }
-            if (result.blocked) {
-                root.workers = result.workers
-                root.referencesChanged = true
-            }
-            root.error = result.blocked && result.disk === "unchanged" ? "" : result.error
+            root.referencesChanged = true
+            checker.run(["job", "show", root.name])
         }
     }
 
@@ -138,12 +115,12 @@ Item {
             Caption { visible: root.loading; text: "Checking which workers use this job…"; color: Theme.Colors.muted }
             Caption {
                 visible: root.deletable
-                text: "No worker uses this job. Deleting removes only this job's definition, then reloads mei. Workers and cards stay as they are."
+                text: "No worker uses this job. Deleting removes only this job's definition. Workers and cards stay as they are."
             }
             Caption {
                 visible: root.workers.length > 0
                 text: root.referencesChanged
-                    ? "Workers started using this job after you opened this." + (root.outcome?.disk === "unchanged" ? " Nothing was deleted." : "") + " Move or delete these workers first:"
+                    ? "Workers started using this job after you opened this. Nothing was deleted. Move or delete these workers first:"
                     : "This job can't be deleted while workers use it. Move or delete these workers first:"
                 color: Theme.Colors.warning
             }
@@ -155,7 +132,7 @@ Item {
                 }
             }
             Caption { visible: root.error !== ""; text: root.error; color: Theme.Colors.error }
-            Caption { visible: root.busy; text: "Deleting and reloading mei…" }
+            Caption { visible: root.busy; text: "Deleting…" }
             Row {
                 spacing: 8
                 Action { visible: root.deletable; text: "Delete job"; onClicked: root.confirm() }

@@ -1,13 +1,13 @@
 import QtQuick
 import QtQuick.Controls
-import Quickshell.Io
 import "../Theme" as Theme
 import "../Services" as Services
 
 Item {
     id: root
 
-    property var choices: ({ columns: [], tags: [], models: [] })
+    readonly property var team: Services.MeiTeam
+    readonly property var choices: ({ columns: team.columns, tags: team.tags, models: team.models })
     property alias selectedColumns: columnPicker.selected
     property alias selectedTags: tagPicker.selected
     property bool confirmDiscard: false
@@ -15,14 +15,14 @@ Item {
     property string error: ""
     property var outcome: null
     property string editing: ""
-    property var revision: ""
+    property string revision: ""
     property var loaded: null
     property var affectedWorkers: []
-    property bool normalizes: false
     property string problem: ""
     property bool conflict: false
-    readonly property bool loading: showProcess.running
-    readonly property bool busy: saveProcess.running
+    property bool missing: false
+    readonly property bool loading: loader.running
+    readonly property bool busy: saver.running
     readonly property bool modelSuggestionsOpen: modelField.suggestionsOpen
     readonly property var draft: ({ name: nameField.text, model: modelField.text, takesFrom: selectedColumns, requiresTags: selectedTags, instructions: instructionsField.text })
     readonly property var draftPreview: Object.assign({}, draft, {
@@ -33,7 +33,7 @@ Item {
     readonly property bool dirty: tagPicker.pending !== "" || (editing ? loaded !== null && JSON.stringify(draft) !== JSON.stringify(loaded) : JSON.stringify(draft) !== JSON.stringify(emptyDraft))
     readonly property var emptyDraft: ({ name: "", model: "", takesFrom: [], requiresTags: [], instructions: "" })
     signal finished(bool closeSidebar)
-    signal saved(string name, string note)
+    signal saved(string name)
     signal gone(string name)
     onErrorChanged: if (error) Qt.callLater(scrollToEnd)
 
@@ -44,52 +44,57 @@ Item {
         loaded = null
         revision = ""
         affectedWorkers = []
-        normalizes = false
         problem = ""
         conflict = false
+        missing = false
         setDraft({})
         tagPicker.pending = ""
         confirmDiscard = false
         error = ""
         outcome = null
-        choices = { columns: [], tags: [], models: [] }
         modelField.reset()
-        optionsLaunch.restart()
-        optionsProcess.running = true
-        if (editing) showProcess.running = true
+        team.refresh()
+        if (editing) loader.run(["job", "show", editing])
         scroller.contentY = 0
         if (editing) modelField.focusInput()
         else nameField.forceActiveFocus()
     }
 
     function workerState(name) {
-        const worker = Services.MeiTeam.workers.find(entry => entry.name === name)
+        const worker = team.workers.find(entry => entry.name === name)
         if (!worker) return "not loaded by mei"
         return worker.card ? "busy on #" + worker.card.id : worker.state
     }
 
-    function applyDefinition(result) {
-        revision = result.revision
-        affectedWorkers = result.workers
-        normalizes = result.normalizes
-        problem = result.problem ?? ""
+    function applyDefinition(job) {
+        const settings = job.settings ?? { model: "", takes_from: [], requires_tags: [], instructions: "" }
+        revision = job.revision
+        affectedWorkers = job.workers
+        problem = job.error ?? ""
         conflict = false
+        missing = false
         confirmDiscard = false
         tagPicker.pending = ""
-        loaded = result.draft
-        setDraft(result.draft)
+        loaded = { name: job.name, model: settings.model, takesFrom: settings.takes_from, requiresTags: settings.requires_tags, instructions: settings.instructions }
+        setDraft(loaded)
     }
 
     function overwrite() {
         if (!conflict || busy || loading) return
-        revision = outcome.currentRevision
-        conflict = false
-        save()
+        submit(missing ? "add" : "update", "")
     }
 
     function discardConflict() {
         if (!conflict || busy || loading) return
-        showProcess.running = true
+        if (missing) {
+            loaded = null
+            conflict = false
+            error = ""
+            outcome = null
+            gone(editing)
+            return
+        }
+        loader.run(["job", "show", editing])
     }
 
     function readInstructions(offset, limit) {
@@ -118,7 +123,7 @@ Item {
 
     function requestLeave(closeSidebar) {
         if (busy) return false
-        if (loading) showProcess.running = false
+        if (loading) loader.running = false
         modelField.close()
         if (!dirty) {
             finished(closeSidebar)
@@ -144,101 +149,56 @@ Item {
     }
 
     function save() {
-        if (busy || optionsProcess.running || loading || confirmDiscard || conflict || (editing && !loaded)) return
+        if (busy || team.loading || loading || confirmDiscard || conflict || (editing && !loaded)) return
+        submit(editing ? "update" : "add", revision)
+    }
+
+    function submit(action, version) {
         modelField.close()
         tagPicker.commit()
         error = ""
         outcome = null
-        saveProcess.stdinEnabled = true
-        saveLaunch.restart()
-        saveProcess.running = true
+        const settings = { model: draft.model, takes_from: draft.takesFrom, requires_tags: draft.requiresTags, instructions: draft.instructions }
+        saver.run(["job", action, draft.name, JSON.stringify(settings)].concat(version ? ["--revision", version] : []))
     }
 
-    Timer {
-        id: optionsLaunch
-        interval: 2000
-        onTriggered: if (!optionsProcess.running) root.error = "Could not start mei-job to load choices. Check that mei-job is installed and executable, then reopen the form."
-    }
-
-    Timer {
-        id: saveLaunch
-        interval: 2000
-        onTriggered: {
-            if (saveProcess.running) return
-            root.outcome = { ok: false, disk: "unchanged", runtime: "unchanged" }
-            root.error = "Could not start mei-job. Nothing was saved; your draft is retained. Check that mei-job is installed and executable, then retry."
-        }
-    }
-
-    Process {
-        id: optionsProcess
-        onStarted: optionsLaunch.stop()
-        command: ["mei-job", "options"]
-        stdout: StdioCollector { id: optionsOutput }
-        stderr: StdioCollector { id: optionsErrors }
-        onExited: exitCode => {
-            try {
-                const result = JSON.parse(optionsOutput.text)
-                if (exitCode !== 0 || result.error) throw new Error(result.error || optionsErrors.text)
-                root.choices = result
-            } catch (failure) {
-                root.error = "Could not load choices: " + failure
+    Services.MeiCommand {
+        id: loader
+        onReplied: job => {
+            if (root.conflict) {
+                root.error = ""
+                root.outcome = null
             }
+            root.applyDefinition(job)
+        }
+        onRefused: (error, reason) => {
+            if (reason === "missing" && root.conflict) {
+                root.missing = true
+                root.discardConflict()
+                return
+            }
+            root.error = "Could not load job “" + root.editing + "”: " + error +
+                (root.conflict ? "\nYour draft is retained. Fix the file and Discard again, or Overwrite it with your draft." : "")
         }
     }
 
-    Process {
-        id: showProcess
-        command: ["mei-job", "show", root.editing]
-        stdout: StdioCollector { id: showOutput }
-        stderr: StdioCollector { id: showErrors }
-        onExited: exitCode => {
-            try {
-                const result = JSON.parse(showOutput.text)
-                if (result.missing && root.conflict) {
-                    root.loaded = null
-                    root.conflict = false
-                    root.error = ""
-                    root.outcome = null
-                    root.gone(root.editing)
-                    return
-                }
-                if (exitCode !== 0 || !result.ok) throw new Error(result.error || showErrors.text)
-                if (root.conflict) {
-                    root.error = ""
-                    root.outcome = null
-                }
-                root.applyDefinition(result)
-            } catch (failure) {
-                root.error = "Could not load job “" + root.editing + "”: " + failure.message +
-                    (root.conflict ? "\nYour draft is retained. Fix the file and Discard again, or Overwrite it with your draft." : "")
-            }
+    Services.MeiCommand {
+        id: saver
+        onReplied: reply => {
+            root.outcome = { ok: true, revision: reply.revision }
+            root.saved(reply.name)
         }
-    }
-
-    Process {
-        id: saveProcess
-        command: ["mei-job", root.editing ? "update" : "create", "-"]
-        onStarted: {
-            saveLaunch.stop()
-            write(JSON.stringify(root.editing ? Object.assign({ revision: root.revision }, root.draft) : root.draft))
-            stdinEnabled = false
-        }
-        stdout: StdioCollector { id: saveOutput }
-        stderr: StdioCollector { id: saveErrors }
-        onExited: exitCode => {
-            try {
-                const result = JSON.parse(saveOutput.text)
-                root.outcome = result
-                root.conflict = !!result.conflict
-                if (exitCode !== 0 || !result.ok) {
-                    root.error = result.error || saveErrors.text || "Save failed. Check disk and runtime state before retrying."
-                    return
-                }
-                root.saved(result.name, result.note ?? "")
-            } catch (failure) {
-                root.error = "Save result unavailable; disk/runtime state is unknown. Check before retrying. " + failure
+        onRefused: (error, reason) => {
+            root.outcome = { ok: false, error: error, reason: reason }
+            const name = root.draft.name
+            const messages = {
+                exists: "A job named “" + name + "” already exists. Choose another name; nothing was saved.",
+                conflict: "Job “" + name + "” was changed outside this form after you opened it. Overwrite saves your draft over it; Discard loads the current settings.",
+                missing: "Job “" + name + "” was deleted outside this form after you opened it. Overwrite recreates it from your draft; Discard drops your draft."
             }
+            root.error = messages[reason] ?? error
+            root.conflict = root.editing !== "" && (reason === "conflict" || reason === "missing")
+            root.missing = reason === "missing"
         }
     }
 
@@ -270,15 +230,14 @@ Item {
             Caption { text: "Model · provider/id" }
             ModelPicker { id: modelField; models: root.choices.models }
             Caption { text: "Pickup columns · empty means no pickup" }
-            ColumnPicker { id: columnPicker; columns: root.choices.columns; showRetired: !optionsProcess.running }
+            ColumnPicker { id: columnPicker; columns: root.choices.columns; showRetired: !root.team.loading }
             Caption { text: "Required tags · optional" }
             TagPicker { id: tagPicker; tags: root.choices.tags }
             Caption { text: "Instructions · optional" }
             InstructionsField { id: instructionsField; accessibleName: "Job instructions"; placeholderText: "What should this job do?" }
             Caption { visible: root.error !== ""; text: root.error; color: Theme.Colors.error }
-            Caption { visible: root.problem !== "" && root.loaded !== null && !root.dirty; text: "The saved settings cannot be saved as they are. " + root.problem; color: Theme.Colors.warning }
-            Caption { visible: root.normalizes && root.loaded !== null; text: "Saving rewrites this file in standard form; comments and custom formatting are not kept."; color: Theme.Colors.muted }
-            Caption { visible: root.busy; text: "Saving and reloading mei…" }
+            Caption { visible: root.problem !== "" && root.loaded !== null; text: "This job's file is invalid, so its settings could not be loaded. Saving replaces it with the settings above.\n" + root.problem; color: Theme.Colors.warning }
+            Caption { visible: root.busy; text: "Saving…" }
             Column {
                 width: parent.width
                 spacing: 8
@@ -299,7 +258,7 @@ Item {
             Row {
                 visible: !root.confirmDiscard && !root.conflict
                 spacing: 8
-                ActionButton { text: "Save job"; enabled: !optionsProcess.running && (!root.editing || root.loaded !== null); onClicked: root.save() }
+                ActionButton { text: "Save job"; enabled: !root.team.loading && (!root.editing || root.loaded !== null); onClicked: root.save() }
                 ActionButton { text: "Cancel"; onClicked: root.requestLeave(false) }
             }
         }

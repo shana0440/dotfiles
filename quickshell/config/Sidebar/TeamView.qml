@@ -14,7 +14,7 @@ Item {
     property bool formOpen: false
     property bool workerFormOpen: false
     property string notice: ""
-    readonly property var formState: ({ creating: formOpen && !form.editing, editing: formOpen ? form.editing : "", loading: form.loading, affectedWorkers: form.affectedWorkers.map(name => ({ name: name, state: form.workerState(name) })), normalizes: form.normalizes, problem: form.problem, conflict: form.conflict, dirty: form.dirty, busy: form.busy, confirmDiscard: form.confirmDiscard, error: form.error, draft: form.draftPreview, modelSuggestionsOpen: form.modelSuggestionsOpen, choices: form.choices, outcome: form.outcome })
+    readonly property var formState: ({ creating: formOpen && !form.editing, editing: formOpen ? form.editing : "", loading: form.loading, affectedWorkers: form.affectedWorkers.map(name => ({ name: name, state: form.workerState(name) })), problem: form.problem, conflict: form.conflict, dirty: form.dirty, busy: form.busy, confirmDiscard: form.confirmDiscard, error: form.error, draft: form.draftPreview, modelSuggestionsOpen: form.modelSuggestionsOpen, choices: form.choices, outcome: form.outcome })
     readonly property var workerFormState: ({ creating: workerFormOpen && !workerForm.editing, editing: workerFormOpen ? workerForm.editing : "", loading: workerForm.loading, heldCard: workerForm.heldCard, dirty: workerForm.dirty, busy: workerForm.busy, loadingChoices: workerForm.loadingChoices, confirmDiscard: workerForm.confirmDiscard, duplicateName: workerForm.duplicateName, conflict: workerForm.conflict, loadedFrom: workerForm.loadedFrom, error: workerForm.error, draft: workerForm.draftPreview, inherited: workerForm.inherited, modelSuggestionsOpen: workerForm.modelSuggestionsOpen, choices: workerForm.choices, outcome: workerForm.outcome })
     signal closeRequested()
 
@@ -49,7 +49,6 @@ Item {
         if (formOpen || workerFormOpen || deleting || deletingWorker) return
         formOpen = true
         notice = ""
-        if (name) team.refresh()
         form.start(name)
     }
     function createJob() { openForm("") }
@@ -87,8 +86,8 @@ Item {
             root.formOpen = false
             if (closeSidebar) root.closeRequested()
         }
-        onSaved: (name, note) => {
-            root.notice = (form.outcome.disk === "recreated" ? "Recreated" : form.editing ? "Updated" : "Created") + " job “" + name + "”. mei reloaded." + (note ? " " + note : "")
+        onSaved: name => {
+            root.notice = (form.editing ? "Updated" : "Created") + " job “" + name + "”."
             root.formOpen = false
             root.team.refresh()
         }
@@ -106,7 +105,7 @@ Item {
         onFinished: root.deleting = ""
         onDeleted: name => {
             root.deleting = ""
-            root.notice = "Deleted job “" + name + "”. mei reloaded."
+            root.notice = "Deleted job “" + name + "”."
             root.team.refresh()
         }
     }
