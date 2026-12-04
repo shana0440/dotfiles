@@ -286,16 +286,95 @@ def create(request):
     }
 
 
+def put_back(detached, path):
+    try:
+        os.link(detached, path, follow_symlinks=False)
+    except FileExistsError:
+        return "unrecovered", f"Recovery failed: a new worker file appeared at {path}; it was kept and the deleted definition is retained at {detached}."
+    except OSError as error:
+        return "unrecovered", f"Recovery failed: could not restore {path}: {error}. The deleted definition is retained at {detached}."
+    return "restored", remove(detached, "the hidden copy")
+
+
+def busy_card(name):
+    try:
+        result = subprocess.run(["mei", "worker", "list", "--json"], capture_output=True, text=True, timeout=15)
+        if result.returncode != 0:
+            raise ValueError(result.stderr.strip() or f"exit {result.returncode}")
+        workers = {worker["name"]: worker for worker in json.loads(result.stdout)}
+        return workers[name]["holds"]
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as error:
+        raise ValueError(f'Could not check whether worker "{name}" is busy: {error!r}. Nothing was deleted.') from error
+
+
+def blocked(name, card):
+    return {"ok": False, "blocked": True, "card": {"id": card["id"], "title": card["title"]}, "disk": "unchanged",
+            "error": f'Worker "{name}" is working on card #{card["id"]}. Wait until it finishes or release the card first; nothing was deleted.'}
+
+
+def worker_path(name):
+    if not NAME.fullmatch(name):
+        raise ValueError(f'"{name}" is not a worker name.')
+    path = home() / "workers" / f"{name}.toml"
+    if not path.exists():
+        raise ValueError(f'Worker "{name}" no longer exists. Nothing was deleted.')
+    return path
+
+
+def check(name):
+    worker_path(name)
+    card = busy_card(name)
+    return blocked(name, card) if card else {"ok": True, "name": name, "card": None}
+
+
+def delete(name):
+    path = worker_path(name)
+    status = check(name)
+    if not status["ok"]:
+        return status
+    detached = detach(path, ".delete-worker-")
+    try:
+        card = busy_card(name)
+    except ValueError as error:
+        disk, note = put_back(detached, path)
+        return {"ok": False, "error": "\n".join(filter(None, [str(error), note])), "disk": "unchanged" if disk == "restored" else disk}
+    if card:
+        disk, note = put_back(detached, path)
+        return blocked(name, card) | ({"error": note, "disk": disk} if disk != "restored" else {})
+    failure = reload()
+    if not failure:
+        result = {"ok": True, "name": name, "disk": "deleted", "runtime": "reloaded"}
+        warning = remove(detached, "the hidden copy")
+        return result | ({"warning": warning} if warning else {})
+    disk, note = put_back(detached, path)
+    second_failure = reload()
+    return {
+        "ok": False,
+        "error": "\n".join(filter(None, [
+            f"Reload failed: {failure}",
+            note if disk != "restored" else f'Worker "{name}" was restored; unrelated files were not changed.',
+            note if disk == "restored" else "",
+            f"Recovery reload failed: {second_failure}. Runtime state is uncertain." if second_failure else "Recovery reload succeeded; runtime matches current disk settings.",
+        ])),
+        "disk": disk,
+        "runtime": "uncertain" if second_failure else "reloaded",
+    }
+
+
 def main():
     try:
         if sys.argv[1:] == ["options"]:
             result = options()
         elif len(sys.argv) == 3 and sys.argv[1] == "load":
             result = load(sys.argv[2])
+        elif len(sys.argv) == 3 and sys.argv[1] == "check":
+            result = check(sys.argv[2])
+        elif len(sys.argv) == 3 and sys.argv[1] == "delete":
+            result = delete(sys.argv[2])
         elif len(sys.argv) == 3 and sys.argv[1] == "create":
             result = create(json.load(sys.stdin) if sys.argv[2] == "-" else json.loads(sys.argv[2]))
         else:
-            raise ValueError("Usage: mei-worker options | mei-worker load <name> | mei-worker create '<JSON draft>' | mei-worker create - < draft.json")
+            raise ValueError("Usage: mei-worker options | mei-worker load <name> | mei-worker create '<JSON draft>' | mei-worker create - < draft.json | mei-worker check <worker> | mei-worker delete <worker>")
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         result = {"ok": False, "error": str(error), "disk": "unchanged"}
     print(json.dumps(result))
