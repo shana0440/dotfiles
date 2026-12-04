@@ -47,6 +47,7 @@ description: Control the user's Linux desktop (Hyprland and the Quickshell deskt
 | Manage Anki add-ons | Run `ls "${XDG_DATA_HOME:-$HOME/.local/share}/Anki2/addons21"` to list them or `anki /absolute/path/to/add-on.ankiaddon` to install a package. Use `applications.nix` to configure AnkiConnect. |
 | Install the Media Preview Server plugin in Eagle | `eagle-media-preview-install`; see [Eagle on Linux](../../../eagle/README.md) |
 | Play music | Run `sonora`; use `sonora --help` for command-line options |
+| Manage BitTorrent downloads | Start `qbittorrent` (Nightseed); keep it running for transfers and CLI access. Run `torrent list`, `status`, `info <hash>`, or `files <hash>` for JSON; `torrent add <magnet-or-torrent-path> [--path <directory>]`, `pause <hash>`, `resume <hash>`, or `remove <hash> [--delete-data]` to control it. The authenticated API listens on `127.0.0.1:8087`; credentials live in `$XDG_CONFIG_HOME/qBittorrent/agent.json` (default `~/.config`). Restart qBittorrent after applying configuration changes. |
 | Manage the local Jellyfin server | Open [Jellyfin](http://localhost:8096) for setup and media libraries; run `systemctl status jellyfin` to check the service |
 | Apps started in the tray at login | `app-autostart list`; start one again with `app-autostart start <name>`. Windows they open in the first 2 minutes after login go to the `special:magic` scratchpad (Alt+S) |
 

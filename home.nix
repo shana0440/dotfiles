@@ -10,6 +10,7 @@
     ./tmux/tmux.nix
     ./shell/shell.nix
     ./programs.nix
+    ./bittorrent.nix
     (import ./applications.nix).homeManager
     ./spotify/spotify.nix
     (import ./vpn/vpn.nix).homeManager
