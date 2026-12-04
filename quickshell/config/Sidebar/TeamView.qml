@@ -8,17 +8,32 @@ Item {
 
     readonly property var team: Services.MeiTeam
     property bool creating: false
+    property bool creatingWorker: false
     property string notice: ""
     readonly property var formState: ({ creating: creating, dirty: form.dirty, busy: form.busy, confirmDiscard: form.confirmDiscard, error: form.error, draft: form.draftPreview, modelSuggestionsOpen: form.modelSuggestionsOpen, choices: form.choices, outcome: form.outcome })
+    readonly property var workerFormState: ({ creating: creatingWorker, dirty: workerForm.dirty, busy: workerForm.busy, loadingChoices: workerForm.loadingChoices, confirmDiscard: workerForm.confirmDiscard, duplicateName: workerForm.duplicateName, error: workerForm.error, draft: workerForm.draftPreview, inherited: workerForm.inherited, modelSuggestionsOpen: workerForm.modelSuggestionsOpen, choices: workerForm.choices, outcome: workerForm.outcome })
     signal closeRequested()
 
+    function createWorker() {
+        if (creating || creatingWorker) return
+        creatingWorker = true
+        notice = ""
+        workerForm.start()
+    }
+    function setWorkerDraft(value) { if (creatingWorker) workerForm.setDraft(value) }
+    function readWorkerInstructions(offset, limit) { return workerForm.readInstructions(offset, limit) }
+    function saveWorker() { if (creatingWorker) workerForm.save() }
+    function cancelWorker() { if (creatingWorker) workerForm.requestLeave(false) }
+    function discardWorker() { if (creatingWorker) workerForm.discard() }
+    function continueWorker() { workerForm.confirmDiscard = false }
+
     function createJob() {
-        if (creating) return
+        if (creating || creatingWorker) return
         creating = true
         notice = ""
         form.start()
     }
-    function requestClose() { return creating ? form.requestLeave(true) : true }
+    function requestClose() { return creating ? form.requestLeave(true) : creatingWorker ? workerForm.requestLeave(true) : true }
     function setDraft(value) { if (creating) form.setDraft(value) }
     function readInstructions(offset, limit) { return form.readInstructions(offset, limit) }
     function save() { if (creating) form.save() }
@@ -37,6 +52,21 @@ Item {
         onSaved: name => {
             root.creating = false
             root.notice = "Created job “" + name + "”. mei reloaded."
+            root.team.refresh()
+        }
+    }
+
+    WorkerForm {
+        id: workerForm
+        anchors.fill: parent
+        visible: root.creatingWorker
+        onFinished: closeSidebar => {
+            root.creatingWorker = false
+            if (closeSidebar) root.closeRequested()
+        }
+        onSaved: name => {
+            root.creatingWorker = false
+            root.notice = "Created worker “" + name + "”" + (workerForm.draft.paused ? ", paused until you enable it" : "") + ". mei reloaded."
             root.team.refresh()
         }
     }
@@ -102,7 +132,7 @@ Item {
     }
 
     Flickable {
-        visible: !root.creating
+        visible: !root.creating && !root.creatingWorker
         anchors.fill: parent
         anchors.margins: 16
         contentHeight: content.implicitHeight
@@ -149,7 +179,19 @@ Item {
                 color: Theme.Colors.info
             }
 
-            Heading { text: "Workers" }
+            Item {
+                width: parent.width
+                height: 32
+                Heading { text: "Workers"; anchors.verticalCenter: parent.verticalCenter; topPadding: 0 }
+                Button {
+                    anchors.right: parent.right
+                    text: "Add worker"
+                    implicitHeight: 32
+                    palette.buttonText: Theme.Colors.foreground
+                    background: Rectangle { radius: 6; color: Theme.Colors.highlight; border.color: Theme.Colors.ring }
+                    onClicked: root.createWorker()
+                }
+            }
 
             Repeater {
                 model: root.team.workers

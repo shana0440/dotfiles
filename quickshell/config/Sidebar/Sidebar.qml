@@ -53,6 +53,13 @@ Scope {
         function cancelJob(): void { teamView.cancel() }
         function discardJob(): void { teamView.discard() }
         function continueJob(): void { teamView.continueEditing() }
+        function createWorker(): void { root.open(); teamView.createWorker() }
+        function workerDraft(json: string): void { teamView.setWorkerDraft(JSON.parse(json)) }
+        function workerInstructions(offset: int, limit: int): string { return JSON.stringify(teamView.readWorkerInstructions(offset, limit)) }
+        function saveWorker(): void { teamView.saveWorker() }
+        function cancelWorker(): void { teamView.cancelWorker() }
+        function discardWorker(): void { teamView.discardWorker() }
+        function continueWorker(): void { teamView.continueWorker() }
         function state(): string {
             const team = Services.MeiTeam
             return JSON.stringify({
@@ -69,7 +76,8 @@ Scope {
                 error: team.error,
                 workers: team.workers,
                 jobs: team.jobs,
-                jobForm: teamView.formState
+                jobForm: teamView.formState,
+                workerForm: teamView.workerFormState
             })
         }
     }
