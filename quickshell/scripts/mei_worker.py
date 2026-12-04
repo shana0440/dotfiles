@@ -25,6 +25,14 @@ def jobs():
     return listed
 
 
+def changed_inheritance(draft, reviewed):
+    if reviewed is None:
+        return None
+    current = jobs()[draft["job"]]
+    changed = [key for key in ("model", "takesFrom", "requiresTags") if draft.get(key) is None and reviewed.get(key) != current[key]]
+    return current if changed else None
+
+
 def options():
     return {**job_options(), "jobs": jobs(), "workers": sorted(path.stem for path in (home() / "workers").glob("*.toml"))}
 
@@ -123,8 +131,18 @@ def rollback(path, identity, content):
         return str(error), str(detached) if detached and detached.exists() else None
 
 
-def create(draft):
-    name, content = encode_worker(draft)
+def create(request):
+    name, content = encode_worker(request)
+    current_job = changed_inheritance(request, request.get("reviewedJob"))
+    if current_job:
+        return {
+            "ok": False,
+            "conflict": "job",
+            "job": request["job"],
+            "current": current_job,
+            "error": f'Job "{request["job"]}" changed after you reviewed it. Check the updated inherited settings, then save again.',
+            "disk": "unchanged",
+        }
     directory = home() / "workers"
     directory.mkdir(exist_ok=True)
     path = directory / f"{name}.toml"

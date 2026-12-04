@@ -14,6 +14,7 @@ Item {
     property bool closeAfterDiscard: false
     property string error: ""
     property var outcome: null
+    property var request: null
     readonly property bool busy: saveProcess.running
     readonly property bool loadingChoices: optionsProcess.running
     readonly property bool modelSuggestionsOpen: modelField.suggestionsOpen
@@ -119,9 +120,15 @@ Item {
         if (overrideTags.checked) tagPicker.commit()
         error = ""
         outcome = null
+        request = Object.assign({}, draft, { reviewedJob: inherited })
         saveProcess.stdinEnabled = true
         saveLaunch.restart()
         saveProcess.running = true
+    }
+
+    function withJob(name, settings) {
+        choices = Object.assign({}, choices, { jobs: Object.assign({}, choices.jobs, { [name]: settings }) })
+        jobField.currentIndex = jobField.find(requestedJob)
     }
 
     Timer {
@@ -163,7 +170,7 @@ Item {
         command: ["mei-worker", "create", "-"]
         onStarted: {
             saveLaunch.stop()
-            write(JSON.stringify(root.draft))
+            write(JSON.stringify(root.request))
             stdinEnabled = false
         }
         stdout: StdioCollector { id: saveOutput }
@@ -172,6 +179,7 @@ Item {
             try {
                 const result = JSON.parse(saveOutput.text)
                 root.outcome = result
+                if (result.conflict === "job") root.withJob(result.job, result.current)
                 if (exitCode !== 0 || !result.ok) {
                     root.error = result.error || saveErrors.text || "Save failed. Check disk and runtime state before retrying."
                     return

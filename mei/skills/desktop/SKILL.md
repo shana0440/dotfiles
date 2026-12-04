@@ -57,9 +57,13 @@ Read `state`'s `workerForm` for choices (`jobs` with their settings), the
 `sidebar workerInstructions <offset> <limit>`, and `cancelWorker`,
 `continueWorker` and `discardWorker` work like the job form's.
 
+When Save finds that the job changed, the form shows the job's new settings
+and keeps the draft; check them and save again.
+
 For direct automation, run `mei-worker options` or `mei-worker create '<JSON>'`
-(or `-` for stdin) with the same draft; it behaves like `mei-job`. Enable a
-paused worker with `mei worker resume <name>`.
+(or `-` for stdin) with the same draft; it behaves like `mei-job`. Add
+`reviewedJob` (the job's settings from `options`) to reject a save after the
+job changed. Enable a paused worker with `mei worker resume <name>`.
 
 ## Act
 
