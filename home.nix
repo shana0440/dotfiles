@@ -11,6 +11,7 @@
     ./shell/shell.nix
     ./programs.nix
     ./bittorrent.nix
+    ./obsidian.nix
     (import ./applications.nix).homeManager
     ./spotify/spotify.nix
     (import ./vpn/vpn.nix).homeManager
