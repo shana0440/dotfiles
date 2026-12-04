@@ -8,29 +8,32 @@ Item {
 
     readonly property var team: Services.MeiTeam
     property bool formOpen: false
-    property bool creatingWorker: false
+    property bool workerFormOpen: false
     property string notice: ""
     readonly property var formState: ({ creating: formOpen && !form.editing, editing: formOpen ? form.editing : "", loading: form.loading, affectedWorkers: form.affectedWorkers.map(name => ({ name: name, state: form.workerState(name) })), normalizes: form.normalizes, problem: form.problem, conflict: form.conflict, dirty: form.dirty, busy: form.busy, confirmDiscard: form.confirmDiscard, error: form.error, draft: form.draftPreview, modelSuggestionsOpen: form.modelSuggestionsOpen, choices: form.choices, outcome: form.outcome })
-    readonly property var workerFormState: ({ creating: creatingWorker, dirty: workerForm.dirty, busy: workerForm.busy, loadingChoices: workerForm.loadingChoices, confirmDiscard: workerForm.confirmDiscard, duplicateName: workerForm.duplicateName, conflict: workerForm.conflict, loadedFrom: workerForm.loadedFrom, error: workerForm.error, draft: workerForm.draftPreview, inherited: workerForm.inherited, modelSuggestionsOpen: workerForm.modelSuggestionsOpen, choices: workerForm.choices, outcome: workerForm.outcome })
+    readonly property var workerFormState: ({ creating: workerFormOpen && !workerForm.editing, editing: workerFormOpen ? workerForm.editing : "", loading: workerForm.loading, heldCard: workerForm.heldCard, dirty: workerForm.dirty, busy: workerForm.busy, loadingChoices: workerForm.loadingChoices, confirmDiscard: workerForm.confirmDiscard, duplicateName: workerForm.duplicateName, conflict: workerForm.conflict, loadedFrom: workerForm.loadedFrom, error: workerForm.error, draft: workerForm.draftPreview, inherited: workerForm.inherited, modelSuggestionsOpen: workerForm.modelSuggestionsOpen, choices: workerForm.choices, outcome: workerForm.outcome })
     signal closeRequested()
 
-    function createWorker() {
-        if (formOpen || creatingWorker) return
-        creatingWorker = true
+    function openWorkerForm(name) {
+        if (formOpen || workerFormOpen) return
+        workerFormOpen = true
         notice = ""
-        workerForm.start()
+        const worker = team.workers.find(entry => entry.name === name)
+        workerForm.start(name, worker ? worker.card : null)
     }
-    function setWorkerDraft(value) { if (creatingWorker && !workerForm.busy) workerForm.setDraft(value) }
+    function createWorker() { openWorkerForm("") }
+    function editWorker(name) { openWorkerForm(name) }
+    function setWorkerDraft(value) { if (workerFormOpen && !workerForm.busy) workerForm.setDraft(value) }
     function readWorkerInstructions(offset, limit) { return workerForm.readInstructions(offset, limit) }
-    function saveWorker() { if (creatingWorker) workerForm.save() }
-    function cancelWorker() { if (creatingWorker) workerForm.requestLeave(false) }
-    function discardWorker() { if (creatingWorker) workerForm.discard() }
+    function saveWorker() { if (workerFormOpen) workerForm.save() }
+    function cancelWorker() { if (workerFormOpen) workerForm.requestLeave(false) }
+    function discardWorker() { if (workerFormOpen) workerForm.discard() }
     function continueWorker() { workerForm.confirmDiscard = false }
-    function overwriteWorker() { if (creatingWorker) workerForm.overwrite() }
-    function discardWorkerConflict() { if (creatingWorker) workerForm.discardConflict() }
+    function overwriteWorker() { if (workerFormOpen) workerForm.overwrite() }
+    function discardWorkerConflict() { if (workerFormOpen) workerForm.discardConflict() }
 
     function openForm(name) {
-        if (formOpen || creatingWorker) return
+        if (formOpen || workerFormOpen) return
         formOpen = true
         notice = ""
         if (name) team.refresh()
@@ -38,7 +41,7 @@ Item {
     }
     function createJob() { openForm("") }
     function editJob(name) { openForm(name) }
-    function requestClose() { return formOpen ? form.requestLeave(true) : creatingWorker ? workerForm.requestLeave(true) : true }
+    function requestClose() { return formOpen ? form.requestLeave(true) : workerFormOpen ? workerForm.requestLeave(true) : true }
     function setDraft(value) { if (formOpen) form.setDraft(value) }
     function readInstructions(offset, limit) { return form.readInstructions(offset, limit) }
     function save() { if (formOpen) form.save() }
@@ -71,14 +74,22 @@ Item {
     WorkerForm {
         id: workerForm
         anchors.fill: parent
-        visible: root.creatingWorker
+        visible: root.workerFormOpen
         onFinished: closeSidebar => {
-            root.creatingWorker = false
+            root.workerFormOpen = false
             if (closeSidebar) root.closeRequested()
         }
         onSaved: name => {
-            root.creatingWorker = false
-            root.notice = (workerForm.outcome.disk === "overwritten" ? "Overwrote" : "Created") + " worker “" + name + "”" + (workerForm.draft.paused ? ", paused until you enable it" : "") + ". mei reloaded." + (workerForm.outcome.warning ? " " + workerForm.outcome.warning : "")
+            root.workerFormOpen = false
+            const done = ({ created: "Created", overwritten: "Overwrote", updated: "Updated", recreated: "Recreated" })[workerForm.outcome.disk]
+            const paused = !workerForm.draft.paused ? "" : workerForm.editing ? ", paused" : ", paused until you enable it"
+            const applies = workerForm.editing ? " Changes apply from its next card." : ""
+            root.notice = done + " worker “" + name + "”" + paused + ". mei reloaded." + applies + (workerForm.outcome.warning ? " " + workerForm.outcome.warning : "")
+            root.team.refresh()
+        }
+        onGone: name => {
+            root.workerFormOpen = false
+            root.notice = "Worker “" + name + "” was deleted outside the sidebar."
             root.team.refresh()
         }
     }
@@ -144,7 +155,7 @@ Item {
     }
 
     Flickable {
-        visible: !root.formOpen && !root.creatingWorker
+        visible: !root.formOpen && !root.workerFormOpen
         anchors.fill: parent
         anchors.margins: 16
         contentHeight: content.implicitHeight
@@ -214,16 +225,18 @@ Item {
 
                     Item {
                         width: parent.width
-                        height: workerName.implicitHeight
+                        height: 28
 
                         Label {
                             id: workerName
-                            width: parent.width - stateBadge.width - 8
+                            width: parent.width - stateBadge.width - editButton.width - 16
+                            anchors.verticalCenter: parent.verticalCenter
                             text: worker.modelData.name + "  \u00b7  " + worker.modelData.job
                         }
                         Rectangle {
                             id: stateBadge
-                            anchors.right: parent.right
+                            anchors.right: editButton.left
+                            anchors.rightMargin: 8
                             anchors.verticalCenter: parent.verticalCenter
                             width: stateText.implicitWidth + 16
                             height: 20
@@ -237,6 +250,16 @@ Item {
                                 color: root.stateColor(worker.modelData.state)
                                 font.pixelSize: 11
                             }
+                        }
+                        Button {
+                            id: editButton
+                            anchors.right: parent.right
+                            text: "Edit"
+                            Accessible.name: "Edit worker " + worker.modelData.name
+                            implicitHeight: 28
+                            palette.buttonText: Theme.Colors.foreground
+                            background: Rectangle { radius: 6; color: Theme.Colors.background; border.color: editButton.activeFocus ? Theme.Colors.info : Theme.Colors.ring }
+                            onClicked: root.editWorker(worker.modelData.name)
                         }
                     }
                     Label {

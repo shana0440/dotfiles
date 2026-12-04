@@ -92,6 +92,20 @@ was created after the form loaded, `workerForm.conflict` is set: call
 draft and load its current settings (`loadedFrom`). If that worker was removed or
 cannot be read, Discard keeps the draft and sets `error`.
 
+### Edit a worker
+
+Call `sidebar editWorker <name>` (the name stays fixed); `workerForm.editing` names
+the worker and `heldCard` its running card, which keeps running. The draft holds the
+raw file settings: `null` means inherited, `[]` an explicit empty override. Change
+it with `workerDraft` (set `job` to see the new `inherited` values; set `model`,
+`takesFrom` or `requiresTags` to `null` to restore inheritance), then `saveWorker`.
+Changes, including `paused`, apply from the worker's next card. Save, cancel and
+conflicts work as when creating; a conflict also arises when the file changed on disk
+since loading or the job's inherited values changed after you reviewed them (Overwrite
+keeps the draft with the new values; Discard reloads the worker), and Discard on a worker deleted elsewhere closes the form. Outside
+the sidebar, pass the `version` from `mei-worker load <name>` to
+`mei-worker update '<JSON>'` (or `-`), with `null` to recreate a deleted worker.
+
 For direct automation, run `mei-worker options`, `mei-worker load <name>` (choices
 plus that worker's settings) or `mei-worker create '<JSON>'` (or `-` for stdin)
 with the same draft; it behaves like `mei-job`, and reports leftover backups in
