@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import "../Theme" as Theme
 import "../Services" as Services
 
@@ -6,6 +7,39 @@ Item {
     id: root
 
     readonly property var team: Services.MeiTeam
+    property bool creating: false
+    property string notice: ""
+    readonly property var formState: ({ creating: creating, dirty: form.dirty, busy: form.busy, confirmDiscard: form.confirmDiscard, error: form.error, draft: form.draftPreview, modelSuggestionsOpen: form.modelSuggestionsOpen, choices: form.choices, outcome: form.outcome })
+    signal closeRequested()
+
+    function createJob() {
+        if (creating) return
+        creating = true
+        notice = ""
+        form.start()
+    }
+    function requestClose() { return creating ? form.requestLeave(true) : true }
+    function setDraft(value) { if (creating) form.setDraft(value) }
+    function readInstructions(offset, limit) { return form.readInstructions(offset, limit) }
+    function save() { if (creating) form.save() }
+    function cancel() { if (creating) form.requestLeave(false) }
+    function discard() { if (creating) form.discard() }
+    function continueEditing() { form.confirmDiscard = false }
+
+    JobForm {
+        id: form
+        anchors.fill: parent
+        visible: root.creating
+        onFinished: closeSidebar => {
+            root.creating = false
+            if (closeSidebar) root.closeRequested()
+        }
+        onSaved: name => {
+            root.creating = false
+            root.notice = "Created job “" + name + "”. mei reloaded."
+            root.team.refresh()
+        }
+    }
 
     function stateColor(state) {
         return ({ busy: Theme.Colors.info, paused: Theme.Colors.warning })[state] ?? Theme.Colors.muted
@@ -68,6 +102,7 @@ Item {
     }
 
     Flickable {
+        visible: !root.creating
         anchors.fill: parent
         anchors.margins: 16
         contentHeight: content.implicitHeight
@@ -104,6 +139,14 @@ Item {
                 color: Theme.Colors.error
                 wrapMode: Text.Wrap
                 font.pixelSize: 12
+            }
+
+            Label {
+                width: parent.width
+                visible: root.notice !== ""
+                text: root.notice
+                wrapMode: Text.Wrap
+                color: Theme.Colors.info
             }
 
             Heading { text: "Workers" }
@@ -160,7 +203,19 @@ Item {
                 font.pixelSize: 12
             }
 
-            Heading { text: "Jobs" }
+            Item {
+                width: parent.width
+                height: 32
+                Heading { text: "Jobs"; anchors.verticalCenter: parent.verticalCenter; topPadding: 0 }
+                Button {
+                    anchors.right: parent.right
+                    text: "Add job"
+                    implicitHeight: 32
+                    palette.buttonText: Theme.Colors.foreground
+                    background: Rectangle { radius: 6; color: Theme.Colors.highlight; border.color: Theme.Colors.ring }
+                    onClicked: root.createJob()
+                }
+            }
 
             Repeater {
                 model: root.team.jobs

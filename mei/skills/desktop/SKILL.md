@@ -21,6 +21,31 @@ description: Control the user's Linux desktop (Hyprland and the Quickshell deskt
   and jobs; `open`, `close`, `toggle`, `refresh`). Each has a `state` function
   that reads it. Leave the rest to the shell itself.
 
+### Create a job
+
+Call `sidebar createJob`, then `sidebar jobDraft '<JSON>'` with `name`, `model`
+(`provider/id`), `takesFrom`, `requiresTags` and multiline `instructions`; call
+`saveJob`. Read `state`'s `jobForm` for choices, errors, save outcome,
+whether the model dropdown is open (`modelSuggestionsOpen`) and a draft
+whose `instructions` preview is capped at 512 UTF-16 code units;
+`instructionsLength` and `instructionsTruncated` describe the full retained text.
+Read it with `sidebar jobInstructions <offset> <limit>`: the JSON reply contains
+`text`, `offset`, `totalLength` and `nextOffset` (null at EOF). Start at 0 and
+follow `nextOffset` and join the chunks. Offsets and lengths use UTF-16 code
+units; limit is clamped to 1–4096 and offset to the
+text bounds. Surrogate pairs stay intact: an offset inside a pair moves back one
+unit, and a one-unit limit can return a whole two-unit pair. Keep the draft
+unchanged during a multi-chunk read. Reads also work after successful save hides
+the form.
+`cancelJob` and closing a dirty form prompt for `continueJob` or `discardJob`.
+Names are fixed after creation; duplicates require another name.
+
+For direct configuration automation, run `mei-job options` or `mei-job create
+'<JSON>'` with the same draft, or `mei-job create - < draft.json` for large drafts.
+Both honor `MEI_HOME`; create returns JSON describing disk/runtime state and reload
+recovery. After failed reload, inspect the reported `recoveryArtifact` for concurrent
+edits before removing it; this hidden copy is excluded from mei's job list.
+
 ## Act
 
 | To | Run |
