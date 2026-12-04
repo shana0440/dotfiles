@@ -114,6 +114,20 @@ with the same draft; it behaves like `mei-job`, and reports leftover backups in
 job changed, and `overwrite` (a conflict's `version`) to replace that exact
 version. Enable a paused worker with `mei worker resume <name>`.
 
+### Delete a worker
+
+Call `sidebar deleteWorker <name>` to open its confirmation, then
+`confirmDeleteWorker` or `cancelDeleteWorker`. Read `state`'s `workerDelete`:
+`card` is the card a busy worker holds, `deletable` says whether confirming will
+delete, `busyChanged` means the worker became busy after the confirmation opened,
+and `outcome` holds the delete result. A worker is never deleted while it holds
+a card, and never when its busy state cannot be read.
+
+Without the sidebar, run `mei-worker check <name>` or `mei-worker delete <name>`.
+Delete reports `disk` (`deleted`, `unchanged`, `restored` or `unrecovered`) and
+`runtime` (`reloaded` or `uncertain`); after a failed reload it restores the
+worker and reloads again.
+
 ## Act
 
 | To | Run |
