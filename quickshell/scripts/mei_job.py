@@ -169,6 +169,10 @@ UNREMOVABLE = "it could not be removed; it is a hidden duplicate and can be dele
 STILL_OPEN = "another program has it open and may still write to it"
 
 
+def unchecked(error):
+    return f"it could not be checked ({error}); it may hold an external edit, so compare it before deleting it"
+
+
 def remove_or_keep(path):
     try:
         path.unlink(missing_ok=True)
@@ -210,16 +214,21 @@ def unlink_if_same_file(path, stat):
 def discard_unless_changed_or_open(path, expected, identity=None):
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
-    except OSError:
-        return Differs(read_or_none(path))
+    except FileNotFoundError:
+        return Differs(None)
+    except OSError as error:
+        return Kept(str(path), unchecked(error))
     try:
         leased = take_write_lease(fd)
-        stat = os.fstat(fd)
-        current = read_descriptor(fd)
-        if current != expected or (identity is not None and (stat.st_dev, stat.st_ino) != identity):
-            return Differs(current)
-        if not leased or not still_leased(fd):
-            return Kept(str(path), STILL_OPEN)
+        try:
+            stat = os.fstat(fd)
+            current = read_descriptor(fd)
+            if current != expected or (identity is not None and (stat.st_dev, stat.st_ino) != identity):
+                return Differs(current)
+            if not leased or not still_leased(fd):
+                return Kept(str(path), STILL_OPEN)
+        except OSError as error:
+            return Kept(str(path), unchecked(error))
         return Discarded() if unlink_if_same_file(path, stat) else Kept(str(path), UNREMOVABLE)
     finally:
         os.close(fd)
