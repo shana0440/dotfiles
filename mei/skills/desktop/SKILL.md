@@ -43,9 +43,6 @@ description: Control the user's Linux desktop (Hyprland and the Quickshell deskt
 | Wi-Fi, Bluetooth | `nmcli`, `bluetoothctl` |
 | Agent usage limits | `agent-usage` |
 | Connect an MCP client to mei | Use `mei-mcp` as its stdio server command; Pi-Bolt connects automatically. Check the daemon with `systemctl --user status mei` and the connection with `pi-bolt mcp list`. |
-| Display Pi-Bolt `read` images in Kitty under tmux | Check `tmux show -gv allow-passthrough`, reload with `tmux source-file ~/.tmux.conf` if needed, then restart `pi`. |
-| Manage Anki add-ons | Run `ls "${XDG_DATA_HOME:-$HOME/.local/share}/Anki2/addons21"` to list them or `anki /absolute/path/to/add-on.ankiaddon` to install a package. Use `applications.nix` to configure AnkiConnect. |
-| Install the Media Preview Server plugin in Eagle | `eagle-media-preview-install`; see [Eagle on Linux](../../../eagle/README.md) |
 | Play music | Run `sonora`; use `sonora --help` for command-line options |
 | Manage BitTorrent downloads | Start `qbittorrent` (Nightseed); keep it running for transfers and CLI access. Run `torrent list`, `status`, `info <hash>`, or `files <hash>` for JSON; `torrent add <magnet-or-torrent-path> [--path <directory>]`, `pause <hash>`, `resume <hash>`, or `remove <hash> [--delete-data]` to control it. The authenticated API listens on `127.0.0.1:8087`; credentials live in `$XDG_CONFIG_HOME/qBittorrent/agent.json` (default `~/.config`). Restart qBittorrent after applying configuration changes. |
 | Manage the local Jellyfin server | Open [Jellyfin](http://localhost:8096) for setup and media libraries; run `systemctl status jellyfin` to check the service |
