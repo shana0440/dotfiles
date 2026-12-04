@@ -18,7 +18,7 @@ Item {
     property var savedDraft: emptyDraft
     property string loadedFrom: ""
     property var request: null
-    readonly property bool busy: saveProcess.running
+    readonly property bool busy: saveProcess.running || loadProcess.running
     readonly property bool loadingChoices: optionsProcess.running
     readonly property bool modelSuggestionsOpen: modelField.suggestionsOpen
     readonly property string job: jobField.currentIndex >= 0 ? jobField.currentText : ""
@@ -79,7 +79,6 @@ Item {
     }
 
     function setDraft(value) {
-        if (busy) return
         nameField.text = value.name ?? ""
         requestedJob = value.job ?? ""
         jobField.currentIndex = jobField.find(requestedJob)
@@ -137,14 +136,28 @@ Item {
 
     function discardConflict() {
         if (busy || confirmDiscard || !conflict) return
-        const current = conflict.current ?? { name: conflict.name }
-        conflict = null
         error = ""
         outcome = null
-        choices = Object.assign({}, choices, { workers: choices.workers.concat([current.name]) })
-        setDraft(current)
+        loadProcess.command = ["mei-worker", "load", conflict.name]
+        loadLaunch.restart()
+        loadProcess.running = true
+    }
+
+    function loaded(result) {
+        if (!result.ok && !result.removed) {
+            error = "Could not load the current settings: " + (result.error || "unknown error") + "\nYour draft is kept. Retry Discard, or Overwrite."
+            return
+        }
+        choices = { columns: result.columns, tags: result.tags, models: result.models, jobs: result.jobs, workers: result.workers }
+        conflict = null
+        if (result.removed) {
+            error = result.error
+            return
+        }
+        setDraft(result.worker)
         savedDraft = JSON.parse(JSON.stringify(draft))
-        loadedFrom = current.name
+        loadedFrom = result.worker.name
+        error = result.warning
     }
 
     function withJob(name, settings) {
@@ -176,6 +189,26 @@ Item {
             if (saveProcess.running) return
             root.outcome = { ok: false, disk: "unchanged", runtime: "unchanged" }
             root.error = "Could not start mei-worker. Nothing was saved; your draft is retained. Check that mei-worker is installed and executable, then retry."
+        }
+    }
+
+    Timer {
+        id: loadLaunch
+        interval: 2000
+        onTriggered: if (!loadProcess.running) root.error = "Could not start mei-worker to load the current settings. Your draft is kept. Check that mei-worker is installed and executable, then retry Discard."
+    }
+
+    Process {
+        id: loadProcess
+        onStarted: loadLaunch.stop()
+        stdout: StdioCollector { id: loadOutput }
+        stderr: StdioCollector { id: loadErrors }
+        onExited: exitCode => {
+            try {
+                root.loaded(JSON.parse(loadOutput.text))
+            } catch (failure) {
+                root.error = "Could not load the current settings: " + (loadErrors.text || failure) + "\nYour draft is kept. Retry Discard, or Overwrite."
+            }
         }
     }
 
@@ -212,7 +245,7 @@ Item {
                 const result = JSON.parse(saveOutput.text)
                 root.outcome = result
                 if (result.conflict === "job") root.withJob(result.job, result.current)
-                if (result.conflict === "worker") root.conflict = { name: root.request.name, version: result.version, current: result.current }
+                if (result.conflict === "worker") root.conflict = { name: root.request.name, version: result.version }
                 if (exitCode !== 0 || !result.ok) {
                     root.error = result.error || saveErrors.text || "Save failed. Check disk and runtime state before retrying."
                     return

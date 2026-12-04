@@ -20,7 +20,7 @@ Item {
         notice = ""
         workerForm.start()
     }
-    function setWorkerDraft(value) { if (creatingWorker) workerForm.setDraft(value) }
+    function setWorkerDraft(value) { if (creatingWorker && !workerForm.busy) workerForm.setDraft(value) }
     function readWorkerInstructions(offset, limit) { return workerForm.readInstructions(offset, limit) }
     function saveWorker() { if (creatingWorker) workerForm.save() }
     function cancelWorker() { if (creatingWorker) workerForm.requestLeave(false) }

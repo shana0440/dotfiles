@@ -11,6 +11,7 @@ from pathlib import Path
 from mei_job import home, legal_columns, options as job_options, reload, unchanged
 
 
+NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]*")
 INHERITABLE = {"model": "model", "takesFrom": "takes_from", "requiresTags": "requires_tags"}
 
 
@@ -36,8 +37,8 @@ def version(content):
 def as_draft(name, content):
     try:
         settings = tomllib.loads(content.decode())
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
-        return {"name": name}
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        raise ValueError(f'Worker "{name}" is not valid TOML: {error}')
     return {
         "name": name,
         "job": settings.get("job", ""),
@@ -59,6 +60,18 @@ def options():
     return {**job_options(), "jobs": jobs(), "workers": sorted(path.stem for path in (home() / "workers").glob("*.toml"))}
 
 
+def load(name):
+    if not NAME.fullmatch(name):
+        raise ValueError(f'"{name}" is not a worker name.')
+    try:
+        worker = as_draft(name, (home() / "workers" / f"{name}.toml").read_bytes())
+    except FileNotFoundError:
+        return {**options(), "ok": False, "removed": True, "error": f'Worker "{name}" was removed before Discard. Your draft is kept; save it to create the worker, or Cancel.'}
+    choices = options()
+    missing = worker["job"] not in choices["jobs"]
+    return {**choices, "ok": True, "worker": worker, "warning": f'Worker "{name}" uses job "{worker["job"]}", which does not exist.' if missing else ""}
+
+
 def names(values, kind):
     if not isinstance(values, list) or any(not isinstance(value, str) or not value.strip() for value in values):
         raise ValueError(f"{kind} must be a list of nonempty names.")
@@ -77,7 +90,7 @@ def encode_worker(draft):
     if not isinstance(draft, dict):
         raise ValueError("Expected a worker draft")
     name = draft.get("name", "")
-    if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", name):
+    if not isinstance(name, str) or not NAME.fullmatch(name):
         raise ValueError("Name must start with a letter or number and use only letters, numbers, _ or -.")
     job = draft.get("job", "")
     if not isinstance(job, str) or job not in jobs():
@@ -206,12 +219,11 @@ def conflict(path, name):
     try:
         current = path.read_bytes()
     except FileNotFoundError:
-        return {"ok": False, "conflict": "worker", "version": None, "current": None, "error": f'Worker "{name}" was removed while saving. Save again to create it.', "disk": "unchanged"}
+        return {"ok": False, "conflict": "worker", "version": None, "error": f'Worker "{name}" was removed while saving. Save again to create it.', "disk": "unchanged"}
     return {
         "ok": False,
         "conflict": "worker",
         "version": version(current),
-        "current": as_draft(name, current),
         "error": f'Worker "{name}" was created elsewhere after you opened this form. Overwrite it with your draft, or discard your draft and load its current settings.',
         "disk": "unchanged",
     }
@@ -269,10 +281,12 @@ def main():
     try:
         if sys.argv[1:] == ["options"]:
             result = options()
+        elif len(sys.argv) == 3 and sys.argv[1] == "load":
+            result = load(sys.argv[2])
         elif len(sys.argv) == 3 and sys.argv[1] == "create":
             result = create(json.load(sys.stdin) if sys.argv[2] == "-" else json.loads(sys.argv[2]))
         else:
-            raise ValueError("Usage: mei-worker options | mei-worker create '<JSON draft>' | mei-worker create - < draft.json")
+            raise ValueError("Usage: mei-worker options | mei-worker load <name> | mei-worker create '<JSON draft>' | mei-worker create - < draft.json")
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         result = {"ok": False, "error": str(error), "disk": "unchanged"}
     print(json.dumps(result))
