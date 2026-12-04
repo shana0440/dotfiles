@@ -203,14 +203,21 @@ def put_back(detached, path):
     try:
         os.link(detached, path, follow_symlinks=False)
     except FileExistsError:
-        return f"A new job file appeared at {path}; it was kept and the deleted definition is retained at {detached}."
+        return "unrecovered", f"Recovery failed: a new job file appeared at {path}; it was kept and the deleted definition is retained at {detached}."
     except OSError as error:
-        return f"Could not restore {path}: {error}. The deleted definition is retained at {detached}."
+        return "unrecovered", f"Recovery failed: could not restore {path}: {error}. The deleted definition is retained at {detached}."
     try:
         detached.unlink()
     except OSError as error:
-        return f"Restored {path}, but could not remove the copy {detached}: {error}"
-    return ""
+        return "restored", f"The job was restored, but its hidden copy {detached} could not be removed: {error}"
+    return "restored", ""
+
+
+def current_references(name):
+    try:
+        return references(name)
+    except ValueError:
+        return []
 
 
 def delete(name):
@@ -231,31 +238,36 @@ def delete(name):
         raise
     try:
         workers = references(name)
-    except (OSError, ValueError) as error:
-        recovery = put_back(detached, path)
-        return {"ok": False, "error": f"{error} Nothing was deleted." + (f"\nRecovery failed: {recovery}" if recovery else ""),
-                "disk": "unrecovered" if recovery else "unchanged"}
+    except ValueError as error:
+        disk, note = put_back(detached, path)
+        return {"ok": False, "error": "\n".join(filter(None, [f"{error} Nothing was deleted.", note])),
+                "disk": "unchanged" if disk == "restored" else disk}
     if workers:
-        recovery = put_back(detached, path)
-        return blocked(name, workers) | ({"error": f"Recovery failed: {recovery}", "disk": "unrecovered"} if recovery else {})
+        disk, note = put_back(detached, path)
+        return blocked(name, workers) | ({"error": note, "disk": disk} if disk != "restored" else {})
     failure = reload()
     if not failure:
+        result = {"ok": True, "name": name, "disk": "deleted", "runtime": "reloaded"}
         try:
             detached.unlink()
         except OSError as error:
-            return {"ok": True, "name": name, "disk": "deleted", "runtime": "reloaded",
-                    "warning": f"Could not remove the hidden copy {detached}: {error}"}
-        return {"ok": True, "name": name, "disk": "deleted", "runtime": "reloaded"}
-    recovery = put_back(detached, path)
+            result["warning"] = f"Could not remove the hidden copy {detached}: {error}"
+        return result
+    disk, note = put_back(detached, path)
     second_failure = reload()
-    return {
+    workers = current_references(name)
+    result = {
         "ok": False,
-        "error": f"Reload failed: {failure}\n" +
-                 (f"Recovery failed: {recovery}\n" if recovery else f'Job "{name}" was restored; unrelated files were not changed.\n') +
-                 (f"Recovery reload failed: {second_failure}. Runtime state is uncertain." if second_failure else "Recovery reload succeeded; runtime matches current disk settings."),
-        "disk": "unrecovered" if recovery else "restored",
+        "error": "\n".join(filter(None, [
+            f"Reload failed: {failure}",
+            note if disk != "restored" else f'Job "{name}" was restored; unrelated files were not changed.',
+            note if disk == "restored" else "",
+            f"Recovery reload failed: {second_failure}. Runtime state is uncertain." if second_failure else "Recovery reload succeeded; runtime matches current disk settings.",
+        ])),
+        "disk": disk,
         "runtime": "uncertain" if second_failure else "reloaded",
     }
+    return result | ({"blocked": True, "workers": workers} if workers else {})
 
 
 def main():

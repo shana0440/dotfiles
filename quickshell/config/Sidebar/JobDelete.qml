@@ -13,8 +13,8 @@ Item {
     property var outcome: null
     readonly property bool loading: checkProcess.running
     readonly property bool busy: deleteProcess.running
-    readonly property bool deletable: name !== "" && !loading && !busy && error === "" && checked && workers.length === 0
     property bool checked: false
+    readonly property bool deletable: name !== "" && !loading && !busy && error === "" && checked && workers.length === 0
     readonly property var snapshot: ({ name: name, loading: loading, busy: busy, deletable: deletable, workers: workers, referencesChanged: referencesChanged, error: error, outcome: outcome })
     signal finished()
     signal deleted(string name)
@@ -122,37 +122,45 @@ Item {
         }
     }
 
-    Column {
+    Flickable {
         anchors.fill: parent
         anchors.margins: 16
-        spacing: 8
+        contentHeight: content.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
 
-        Caption { text: "Delete job “" + root.name + "”"; font.pixelSize: 16 }
-        Caption { visible: root.loading; text: "Checking which workers use this job…"; color: Theme.Colors.muted }
-        Caption {
-            visible: root.deletable
-            text: "No worker uses this job. Deleting removes only this job's definition, then reloads mei. Workers and cards stay as they are."
-        }
-        Caption {
-            visible: root.workers.length > 0
-            text: root.referencesChanged
-                ? "Workers started using this job after you opened this. Nothing was deleted. Move or delete these workers first:"
-                : "This job can't be deleted while workers use it. Move or delete these workers first:"
-            color: Theme.Colors.warning
-        }
-        Repeater {
-            model: root.workers
-            Caption {
-                required property var modelData
-                text: "·  " + modelData.name + (modelData.paused ? "  (paused)" : "")
-            }
-        }
-        Caption { visible: root.error !== ""; text: root.error; color: Theme.Colors.error }
-        Caption { visible: root.busy; text: "Deleting and reloading mei…" }
-        Row {
+        Column {
+            id: content
+            width: parent.width
             spacing: 8
-            Action { visible: root.deletable; text: "Delete job"; onClicked: root.confirm() }
-            Action { text: root.deletable || root.loading || root.busy ? "Cancel" : "Back"; enabled: !root.busy; onClicked: root.cancel() }
+
+            Caption { text: "Delete job “" + root.name + "”"; font.pixelSize: 16 }
+            Caption { visible: root.loading; text: "Checking which workers use this job…"; color: Theme.Colors.muted }
+            Caption {
+                visible: root.deletable
+                text: "No worker uses this job. Deleting removes only this job's definition, then reloads mei. Workers and cards stay as they are."
+            }
+            Caption {
+                visible: root.workers.length > 0
+                text: root.referencesChanged
+                    ? "Workers started using this job after you opened this." + (root.outcome?.disk === "unchanged" ? " Nothing was deleted." : "") + " Move or delete these workers first:"
+                    : "This job can't be deleted while workers use it. Move or delete these workers first:"
+                color: Theme.Colors.warning
+            }
+            Repeater {
+                model: root.workers
+                Caption {
+                    required property var modelData
+                    text: "·  " + modelData.name + (modelData.paused ? "  (paused)" : "")
+                }
+            }
+            Caption { visible: root.error !== ""; text: root.error; color: Theme.Colors.error }
+            Caption { visible: root.busy; text: "Deleting and reloading mei…" }
+            Row {
+                spacing: 8
+                Action { visible: root.deletable; text: "Delete job"; onClicked: root.confirm() }
+                Action { text: root.deletable || root.loading || root.busy ? "Cancel" : "Back"; enabled: !root.busy; onClicked: root.cancel() }
+            }
         }
     }
 }

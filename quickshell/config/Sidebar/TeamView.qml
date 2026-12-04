@@ -27,7 +27,7 @@ Item {
         return true
     }
     function deleteJob(name) {
-        if (creating || deleting) return
+        if (creating || deleting || deleteView.loading) return
         deleting = name
         notice = ""
         deleteView.start(name)
