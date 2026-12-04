@@ -7,6 +7,9 @@ Singleton {
 
     property var jobs: []
     property var workers: []
+    property var columns: []
+    property var tags: []
+    property var models: []
     property string error: ""
     property date checkedAt: new Date(0)
     property var problems: []
@@ -17,9 +20,12 @@ Singleton {
     function refresh() {
         if (loading) return
         problems = []
-        pending = 2
+        pending = 5
         jobList.run(["job", "list"])
         workerList.run(["worker", "list"])
+        columnList.run(["board", "columns"])
+        tagList.run(["board", "tags"])
+        modelList.run(["model", "list"])
     }
 
     function settle(problem) {
@@ -65,6 +71,33 @@ Singleton {
         id: workerList
         onReplied: reply => {
             root.workers = reply.map(root.worker)
+            root.settle("")
+        }
+        onRefused: error => root.settle(error)
+    }
+
+    MeiCommand {
+        id: columnList
+        onReplied: reply => {
+            root.columns = reply.filter(column => column.workersTakeFrom).map(column => column.name)
+            root.settle("")
+        }
+        onRefused: error => root.settle(error)
+    }
+
+    MeiCommand {
+        id: tagList
+        onReplied: reply => {
+            root.tags = reply
+            root.settle("")
+        }
+        onRefused: error => root.settle(error)
+    }
+
+    MeiCommand {
+        id: modelList
+        onReplied: reply => {
+            root.models = reply
             root.settle("")
         }
         onRefused: error => root.settle(error)

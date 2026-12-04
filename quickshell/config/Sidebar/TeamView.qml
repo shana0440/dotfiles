@@ -121,10 +121,9 @@ Item {
         }
         onSaved: name => {
             root.workerFormOpen = false
-            const done = ({ created: "Created", overwritten: "Overwrote", updated: "Updated", recreated: "Recreated" })[workerForm.outcome.disk]
             const paused = !workerForm.draft.paused ? "" : workerForm.editing ? ", paused" : ", paused until you enable it"
             const applies = workerForm.editing ? " Changes apply from its next card." : ""
-            root.notice = done + " worker “" + name + "”" + paused + ". mei reloaded." + applies + (workerForm.outcome.warning ? " " + workerForm.outcome.warning : "")
+            root.notice = (workerForm.editing ? "Updated" : "Saved") + " worker “" + name + "”" + paused + "." + applies
             root.team.refresh()
         }
         onGone: name => {
@@ -141,7 +140,7 @@ Item {
         onFinished: root.deletingWorker = ""
         onDeleted: name => {
             root.deletingWorker = ""
-            root.notice = "Deleted worker “" + name + "”. mei reloaded."
+            root.notice = "Deleted worker “" + name + "”."
             root.team.refresh()
         }
     }

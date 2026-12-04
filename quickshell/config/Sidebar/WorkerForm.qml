@@ -1,14 +1,20 @@
 import QtQuick
 import QtQuick.Controls
-import Quickshell.Io
 import "../Theme" as Theme
+import "../Services" as Services
 
 Item {
     id: root
 
-    readonly property var noChoices: ({ columns: [], tags: [], models: [], jobs: {}, workers: [] })
+    readonly property var team: Services.MeiTeam
     readonly property var emptyDraft: ({ name: "", job: "", paused: true, instructions: "", model: null, takesFrom: null, requiresTags: null })
-    property var choices: noChoices
+    readonly property var choices: ({
+        columns: team.columns,
+        tags: team.tags,
+        models: team.models,
+        jobs: team.jobs.filter(entry => !entry.error).reduce((jobs, entry) => Object.assign(jobs, { [entry.name]: { model: entry.model, takesFrom: entry.takesFrom, requiresTags: entry.requiresTags } }), {}),
+        workers: team.workers.map(entry => entry.name)
+    })
     property string requestedJob: ""
     property bool confirmDiscard: false
     property bool closeAfterDiscard: false
@@ -20,11 +26,10 @@ Item {
     property string editing: ""
     property string baseVersion: ""
     property var heldCard: null
-    property var request: null
-    readonly property bool busy: saveProcess.running || loadProcess.running
-    readonly property bool loading: loadProcess.running
+    readonly property bool busy: saver.running || loader.running
+    readonly property bool loading: loader.running
     readonly property bool unloaded: editing !== "" && baseVersion === ""
-    readonly property bool loadingChoices: optionsProcess.running
+    readonly property bool loadingChoices: team.loading
     readonly property bool modelSuggestionsOpen: modelField.suggestionsOpen
     readonly property string job: jobField.currentIndex >= 0 ? jobField.currentText : ""
     readonly property var inherited: choices.jobs[job] ?? null
@@ -58,7 +63,6 @@ Item {
         editing = name
         heldCard = card
         baseVersion = ""
-        choices = noChoices
         setDraft({})
         savedDraft = JSON.parse(JSON.stringify(draft))
         loadedFrom = ""
@@ -67,19 +71,9 @@ Item {
         error = ""
         outcome = null
         scroller.contentY = 0
-        if (name) {
-            load(name)
-            return
-        }
-        optionsLaunch.restart()
-        optionsProcess.running = true
-        nameField.forceActiveFocus()
-    }
-
-    function load(name) {
-        loadProcess.command = ["mei-worker", "load", name]
-        loadLaunch.restart()
-        loadProcess.running = true
+        team.refresh()
+        if (name) loader.run(["worker", "show", name])
+        else nameField.forceActiveFocus()
     }
 
     function readInstructions(offset, limit) {
@@ -145,144 +139,80 @@ Item {
             error = "A worker named “" + nameField.text + "” already exists. Choose another name; nothing was saved."
             return
         }
-        submit(editing ? baseVersion : null)
+        submit(editing ? "update" : "add", baseVersion)
     }
 
     function overwrite() {
         if (busy || confirmDiscard || !conflict) return
-        submit(conflict.version)
+        submit(conflict.missing ? "add" : "update", "")
     }
 
     function discardConflict() {
         if (busy || confirmDiscard || !conflict) return
         error = ""
         outcome = null
-        load(conflict.name)
+        if (conflict.missing) gone(conflict.name)
+        else loader.run(["worker", "show", conflict.name])
     }
 
-    function loadFailed(reason) {
-        error = "Could not load the current settings: " + reason + (conflict ? "\nYour draft is kept. Retry Discard, or Overwrite." : "\nCancel, then edit the worker again.")
-    }
-
-    function loaded(result) {
-        if (!result.ok && !result.removed) {
-            loadFailed(result.error || "unknown error")
-            return
-        }
-        if (result.removed && editing) {
-            gone(editing)
-            return
-        }
-        choices = { columns: result.columns, tags: result.tags, models: result.models, jobs: result.jobs, workers: result.workers }
+    function loaded(worker) {
+        const settings = worker.definition.settings
         conflict = null
-        if (result.removed) {
-            error = result.error
-            return
-        }
-        setDraft(result.worker)
+        setDraft({
+            name: worker.name,
+            job: settings.job,
+            paused: settings.paused,
+            instructions: settings.instructions,
+            model: settings.model ?? null,
+            takesFrom: settings.takes_from ?? null,
+            requiresTags: settings.requires_tags ?? null
+        })
         savedDraft = JSON.parse(JSON.stringify(draft))
-        baseVersion = result.version
-        loadedFrom = editing ? "" : result.worker.name
-        error = result.warning
+        if (editing) baseVersion = worker.definition.revision
+        loadedFrom = editing ? "" : worker.name
+        error = ""
     }
 
-    function withJob(name, settings) {
-        choices = Object.assign({}, choices, { jobs: Object.assign({}, choices.jobs, { [name]: settings }) })
-        jobField.currentIndex = jobField.find(requestedJob)
+    function settings() {
+        const value = { job: draft.job, paused: draft.paused, instructions: draft.instructions }
+        if (draft.model !== null) value.model = draft.model
+        if (draft.takesFrom !== null) value.takes_from = draft.takesFrom
+        if (draft.requiresTags !== null) value.requires_tags = draft.requiresTags
+        return value
     }
 
-    function submit(version) {
+    function submit(action, revision) {
         modelField.close()
         if (overrideTags.checked) tagPicker.commit()
         error = ""
         outcome = null
-        request = Object.assign({}, draft, { reviewedJob: inherited }, editing ? { version: version } : { overwrite: version })
-        saveProcess.stdinEnabled = true
-        saveLaunch.restart()
-        saveProcess.running = true
+        saver.run(["worker", action, nameField.text, JSON.stringify(settings())].concat(revision ? ["--revision", revision] : []))
     }
 
-    Timer {
-        id: optionsLaunch
-        interval: 2000
-        onTriggered: if (!optionsProcess.running) root.error = "Could not start mei-worker to load choices. Check that mei-worker is installed and executable, then reopen the form."
-    }
-
-    Timer {
-        id: saveLaunch
-        interval: 2000
-        onTriggered: {
-            if (saveProcess.running) return
-            root.outcome = { ok: false, disk: "unchanged", runtime: "unchanged" }
-            root.error = "Could not start mei-worker. Nothing was saved; your draft is retained. Check that mei-worker is installed and executable, then retry."
+    Services.MeiCommand {
+        id: loader
+        onReplied: worker => root.loaded(worker)
+        onRefused: error => {
+            root.error = "Could not load the current settings: " + error + (root.conflict ? "\nYour draft is kept. Retry Discard, or Overwrite." : "\nCancel, then edit the worker again.")
         }
     }
 
-    Timer {
-        id: loadLaunch
-        interval: 2000
-        onTriggered: if (!loadProcess.running) root.loadFailed("mei-worker did not start. Check that it is installed and executable.")
-    }
-
-    Process {
-        id: loadProcess
-        onStarted: loadLaunch.stop()
-        stdout: StdioCollector { id: loadOutput }
-        stderr: StdioCollector { id: loadErrors }
-        onExited: exitCode => {
-            try {
-                root.loaded(JSON.parse(loadOutput.text))
-            } catch (failure) {
-                root.loadFailed(loadErrors.text || failure)
+    Services.MeiCommand {
+        id: saver
+        onReplied: reply => {
+            root.outcome = { ok: true, revision: reply.revision }
+            root.saved(reply.name)
+        }
+        onRefused: (error, reason) => {
+            root.outcome = { ok: false, error: error, reason: reason }
+            const name = root.editing || nameField.text
+            const conflicts = {
+                conflict: "Worker “" + name + "” was changed outside this form after you opened it.",
+                exists: "Worker “" + name + "” was created outside this form after you opened it.",
+                missing: "Worker “" + name + "” was deleted outside this form after you opened it."
             }
-        }
-    }
-
-    Process {
-        id: optionsProcess
-        onStarted: optionsLaunch.stop()
-        command: ["mei-worker", "options"]
-        stdout: StdioCollector { id: optionsOutput }
-        stderr: StdioCollector { id: optionsErrors }
-        onExited: exitCode => {
-            try {
-                const result = JSON.parse(optionsOutput.text)
-                if (exitCode !== 0 || result.error) throw new Error(result.error || optionsErrors.text)
-                root.choices = result
-                jobField.currentIndex = jobField.find(root.requestedJob)
-            } catch (failure) {
-                root.error = "Could not load choices: " + failure
-            }
-        }
-    }
-
-    Process {
-        id: saveProcess
-        command: ["mei-worker", root.editing ? "update" : "create", "-"]
-        onStarted: {
-            saveLaunch.stop()
-            write(JSON.stringify(root.request))
-            stdinEnabled = false
-        }
-        stdout: StdioCollector { id: saveOutput }
-        stderr: StdioCollector { id: saveErrors }
-        onExited: exitCode => {
-            try {
-                const result = JSON.parse(saveOutput.text)
-                root.outcome = result
-                if (result.conflict === "job") {
-                    root.withJob(result.job, result.current)
-                    if (root.editing) root.conflict = { name: root.editing, version: root.baseVersion }
-                }
-                if (result.conflict === "worker") root.conflict = { name: root.request.name, version: result.version }
-                if (exitCode !== 0 || !result.ok) {
-                    root.error = result.error || saveErrors.text || "Save failed. Check disk and runtime state before retrying."
-                    return
-                }
-                root.saved(result.name)
-            } catch (failure) {
-                root.error = "Save result unavailable; disk/runtime state is unknown. Check before retrying. " + failure
-            }
+            root.error = conflicts[reason] ?? error
+            if (conflicts[reason]) root.conflict = { name: name, missing: reason === "missing" }
         }
     }
 
@@ -333,6 +263,7 @@ Item {
                 Accessible.name: "Job"
                 model: Object.keys(root.choices.jobs)
                 currentIndex: -1
+                onModelChanged: currentIndex = find(root.requestedJob)
                 onActivated: root.requestedJob = currentText
                 displayText: currentIndex < 0 ? "Select a job" : currentText
                 font.family: Theme.Fonts.family
@@ -399,7 +330,12 @@ Item {
             }
 
             Caption { visible: root.error !== ""; text: root.error; color: Theme.Colors.error }
-            Caption { visible: root.busy; text: root.loading ? "Loading the current settings…" : "Saving and reloading mei…" }
+            Caption {
+                visible: root.conflict !== null
+                text: root.conflict?.missing ? "Overwrite recreates it from your draft; Discard closes this form." : "Overwrite saves your draft over it; Discard loads its current settings."
+                color: Theme.Colors.muted
+            }
+            Caption { visible: root.busy; text: root.loading ? "Loading the current settings…" : "Saving…" }
             Column {
                 width: parent.width
                 spacing: 8

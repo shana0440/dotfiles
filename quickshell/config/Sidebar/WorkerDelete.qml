@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
-import Quickshell.Io
 import "../Theme" as Theme
+import "../Services" as Services
 
 Item {
     id: root
@@ -12,8 +12,8 @@ Item {
     property bool busyChanged: false
     property var outcome: null
     property bool checked: false
-    readonly property bool loading: checkProcess.running
-    readonly property bool busy: deleteProcess.running
+    readonly property bool loading: checker.running
+    readonly property bool busy: deleter.running
     readonly property bool deletable: name !== "" && !loading && !busy && error === "" && checked && card === null
     readonly property var snapshot: ({ name: name, loading: loading, busy: busy, deletable: deletable, card: card, busyChanged: busyChanged, error: error, outcome: outcome })
     signal finished()
@@ -26,13 +26,13 @@ Item {
         busyChanged = false
         outcome = null
         checked = false
-        run(checkProcess, ["mei-worker", "check", worker])
+        checker.run(["worker", "show", worker])
     }
 
     function confirm() {
         if (!deletable) return
         outcome = null
-        run(deleteProcess, ["mei-worker", "delete", name])
+        deleter.run(["worker", "delete", name])
     }
 
     function cancel() {
@@ -40,56 +40,29 @@ Item {
         finished()
     }
 
-    function run(process, command) {
-        process.command = command
-        launch.restart()
-        process.running = true
-    }
-
-    function receive(text, exitCode) {
-        try {
-            const result = JSON.parse(text)
-            if (exitCode !== 0 && result.ok) throw new Error("mei-worker exited with " + exitCode)
-            return result
-        } catch (failure) {
-            return { ok: false, error: "mei-worker gave no readable result; disk and runtime state are unknown. Check before retrying. " + failure }
+    Services.MeiCommand {
+        id: checker
+        onReplied: worker => {
+            root.card = worker.holds
+            root.checked = true
         }
+        onRefused: error => root.error = error
     }
 
-    Timer {
-        id: launch
-        interval: 2000
-        onTriggered: root.error = "Could not start mei-worker. Nothing was deleted. Check that mei-worker is installed and executable."
-    }
-
-    Process {
-        id: checkProcess
-        onStarted: launch.stop()
-        stdout: StdioCollector { id: checkOutput }
-        onExited: exitCode => {
-            const result = root.receive(checkOutput.text, exitCode)
-            root.card = result.card ?? null
-            root.error = result.blocked ? "" : result.error ?? ""
-            root.checked = result.ok || !!result.blocked
+    Services.MeiCommand {
+        id: deleter
+        onReplied: () => {
+            root.outcome = { ok: true }
+            root.deleted(root.name)
         }
-    }
-
-    Process {
-        id: deleteProcess
-        onStarted: launch.stop()
-        stdout: StdioCollector { id: deleteOutput }
-        onExited: exitCode => {
-            const result = root.receive(deleteOutput.text, exitCode)
-            root.outcome = result
-            if (result.ok) {
-                root.deleted(root.name)
+        onRefused: (error, reason) => {
+            root.outcome = { ok: false, error: error, reason: reason }
+            if (reason !== "blocked") {
+                root.error = error
                 return
             }
-            if (result.blocked) {
-                root.card = result.card
-                root.busyChanged = true
-            }
-            root.error = result.blocked && result.disk === "unchanged" ? "" : result.error
+            root.busyChanged = true
+            checker.run(["worker", "show", root.name])
         }
     }
 
@@ -138,16 +111,16 @@ Item {
             Caption { visible: root.loading; text: "Checking whether this worker is busy…"; color: Theme.Colors.muted }
             Caption {
                 visible: root.deletable
-                text: "This worker is idle. Deleting removes only this worker's definition, then reloads mei. Jobs and cards stay as they are."
+                text: "This worker is idle. Deleting removes only this worker's definition. Jobs and cards stay as they are."
             }
             Caption {
                 visible: root.card !== null
-                text: (root.busyChanged ? "This worker became busy after you opened this." + (root.outcome?.disk === "unchanged" ? " Nothing was deleted. " : " ") : "This worker can't be deleted while it is busy. ")
+                text: (root.busyChanged ? "This worker became busy after you opened this. Nothing was deleted. " : "This worker can't be deleted while it is busy. ")
                     + "It is working on card #" + (root.card?.id ?? "") + " " + (root.card?.title ?? "") + "."
                 color: Theme.Colors.warning
             }
             Caption { visible: root.error !== ""; text: root.error; color: Theme.Colors.error }
-            Caption { visible: root.busy; text: "Deleting and reloading mei…" }
+            Caption { visible: root.busy; text: "Deleting…" }
             Row {
                 spacing: 8
                 Action { visible: root.deletable; text: "Delete worker"; onClicked: root.confirm() }
