@@ -310,17 +310,24 @@ def busy_card(name):
         raise ValueError(f'Could not check whether worker "{name}" is busy: {error!r}. Nothing was deleted.') from error
 
 
-def holds_after_reload(name):
-    """Card held by the worker per the board, independent of the configured-worker list."""
+def held_card_from_board(name):
     try:
         result = subprocess.run(["mei", "board", "--json"], capture_output=True, text=True, timeout=15)
         if result.returncode != 0:
             raise ValueError(result.stderr.strip() or f"exit {result.returncode}")
-        for column in json.loads(result.stdout):
+        columns = json.loads(result.stdout)
+        if not isinstance(columns, list):
+            raise ValueError("board is not a list of columns")
+        held = None
+        for column in columns:
+            if not isinstance(column, dict) or not isinstance(column["cards"], list):
+                raise ValueError("column has no card list")
             for card in column["cards"]:
+                if not isinstance(card, dict) or not isinstance(card["id"], int) or not isinstance(card["title"], str):
+                    raise ValueError("unrecognized card shape")
                 if card["holder"] == name:
-                    return {"id": card["id"], "title": card["title"]}, None
-        return None, None
+                    held = {"id": card["id"], "title": card["title"]}
+        return held, None
     except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as error:
         return None, f"Could not verify the board after reload: {error!r}"
 
@@ -369,11 +376,14 @@ def delete(name):
     failure = safe_reload()
     claimed = None
     if not failure:
-        claimed, problem = holds_after_reload(name)
+        claimed, problem = held_card_from_board(name)
         if claimed:
             failure = f'Worker "{name}" claimed card #{claimed["id"]} while it was being removed.'
         elif problem:
             failure = problem
+    if not failure and path.exists():
+        return {"ok": False, "disk": "recreated", "runtime": "reloaded",
+                "error": f'Worker "{name}" was created again while it was being deleted, so it was not reported as deleted. The new file was kept and loaded; the old definition is retained at {detached}.'}
     if not failure:
         result = {"ok": True, "name": name, "disk": "deleted", "runtime": "reloaded"}
         warning = remove(detached, "the hidden copy")
@@ -383,7 +393,7 @@ def delete(name):
     outcome = {
         "ok": False,
         "error": "\n".join(filter(None, [
-            f"Reload failed: {failure}" if not claimed else failure + " Deletion was undone; the worker keeps the card.",
+            f"Reload failed: {failure}" if not claimed else failure + (" Deletion was undone; the worker keeps the card." if disk == "restored" else ""),
             note if disk != "restored" else f'Worker "{name}" was restored; unrelated files were not changed.',
             note if disk == "restored" else "",
             f"Recovery reload failed: {second_failure}. Runtime state is uncertain." if second_failure else "Recovery reload succeeded; runtime matches current disk settings.",
