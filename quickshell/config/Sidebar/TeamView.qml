@@ -68,7 +68,7 @@ Item {
         }
         onSaved: name => {
             root.creatingWorker = false
-            root.notice = (workerForm.outcome.disk === "overwritten" ? "Overwrote" : "Created") + " worker “" + name + "”" + (workerForm.draft.paused ? ", paused until you enable it" : "") + ". mei reloaded."
+            root.notice = (workerForm.outcome.disk === "overwritten" ? "Overwrote" : "Created") + " worker “" + name + "”" + (workerForm.draft.paused ? ", paused until you enable it" : "") + ". mei reloaded." + (workerForm.outcome.warning ? " " + workerForm.outcome.warning : "")
             root.team.refresh()
         }
     }

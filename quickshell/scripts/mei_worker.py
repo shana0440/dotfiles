@@ -121,6 +121,16 @@ def encode_worker(draft):
     return name, text.encode()
 
 
+def remove(path, what):
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        return ""
+    except OSError as error:
+        return f"Could not remove {what} {path}: {error}. Remove it yourself."
+    return ""
+
+
 def publish(path, content):
     fd, temporary = tempfile.mkstemp(prefix=".create-worker-", dir=path.parent)
     try:
@@ -133,11 +143,7 @@ def publish(path, content):
     except BaseException:
         os.unlink(temporary)
         raise
-    try:
-        os.unlink(temporary)
-    except OSError as error:
-        return (stat.st_dev, stat.st_ino), f"Could not remove temporary file {temporary}: {error}"
-    return (stat.st_dev, stat.st_ino), ""
+    return (stat.st_dev, stat.st_ino), remove(Path(temporary), "temporary file")
 
 
 def detach(path, prefix):
@@ -152,41 +158,39 @@ def detach(path, prefix):
     return detached
 
 
-class Superseded(Exception):
-    def __init__(self, previous):
-        super().__init__(f"Another version appeared while overwriting. The version it replaced is kept at {previous}; inspect it before removing it.")
-        self.previous = str(previous)
+class Outcome(Exception):
+    def __init__(self, result):
+        super().__init__(result["error"])
+        self.result = result
 
 
-def replace(path, content, confirmed):
+def replace(path, name, content, confirmed):
     previous = detach(path, ".replaced-worker-")
-    if version(previous.read_bytes()) != confirmed:
-        try:
-            os.link(previous, path)
-        except FileExistsError:
-            raise Superseded(previous)
-        previous.unlink()
-        raise FileExistsError(path)
+    failure = "it changed after you were shown it"
     try:
-        identity, cleanup_error = publish(path, content)
+        if version(previous.read_bytes()) == confirmed:
+            identity, warning = publish(path, content)
+            return identity, previous, warning
     except FileExistsError:
-        raise Superseded(previous)
-    except BaseException:
-        os.link(previous, path)
-        previous.unlink()
-        raise
-    return identity, previous, cleanup_error
+        failure = "another version appeared while overwriting"
+    except OSError as error:
+        failure = str(error)
+    problem, cleanup = restore(path, previous)
+    if problem and path.exists():
+        raise Outcome({**conflict(path, name), "error": f"Did not overwrite: {failure}. {problem}", "recoveryArtifact": str(previous)})
+    if problem:
+        raise Outcome({"ok": False, "error": f"Did not overwrite: {failure}. {problem}", "disk": "unrecovered", "recoveryArtifact": str(previous), "runtime": "unchanged"})
+    raise Outcome({**conflict(path, name), "error": f"Did not overwrite: {failure}. The version on disk was left in place; check it, then Overwrite or Discard." + (f" {cleanup}" if cleanup else ""), "warning": cleanup})
 
 
 def restore(path, previous):
     try:
         os.link(previous, path)
     except FileExistsError:
-        return f"A newer version appeared; the version you overwrote is kept at {previous}."
+        return f"A newer version appeared; the version you overwrote is kept at {previous}.", ""
     except OSError as error:
-        return f"Could not restore the version you overwrote from {previous}: {error}"
-    previous.unlink()
-    return ""
+        return f"Could not restore the version you overwrote from {previous}: {error}", ""
+    return "", remove(previous, "the backup of the version you overwrote")
 
 
 def rollback(path, identity, content):
@@ -248,32 +252,37 @@ def create(request):
     previous = None
     try:
         if confirmed:
-            identity, previous, cleanup_error = replace(path, content, confirmed)
+            identity, previous, warning = replace(path, name, content, confirmed)
         else:
-            identity, cleanup_error = publish(path, content)
-    except Superseded as superseded:
-        return {**conflict(path, name), "error": str(superseded), "recoveryArtifact": superseded.previous}
+            identity, warning = publish(path, content)
+    except Outcome as outcome:
+        return outcome.result
     except (FileExistsError, FileNotFoundError):
         return conflict(path, name)
-    failure = cleanup_error or reload()
+    failure = reload()
     if not failure:
-        if previous:
-            previous.unlink()
-        return {"ok": True, "name": name, "disk": "overwritten" if previous else "created", "runtime": "reloaded"}
+        cleanup = remove(previous, "the backup of the version you overwrote") if previous else ""
+        return {"ok": True, "name": name, "disk": "overwritten" if previous else "created", "runtime": "reloaded", "warning": " ".join(filter(None, [warning, cleanup]))}
     recovery, artifact = rollback(path, identity, content)
-    if previous:
-        recovery = f"{recovery} The version you overwrote is kept at {previous}." if recovery else restore(path, previous)
+    cleanup = ""
+    if previous and recovery:
+        recovery = f"{recovery} The version you overwrote is kept at {previous}."
+    elif previous:
+        recovery, cleanup = restore(path, previous)
     second_failure = reload()
     undone = "The version you overwrote was restored" if previous else "This worker's file was removed"
+    warning = " ".join(filter(None, [warning, cleanup]))
     return {
         "ok": False,
-        "error": f"Save/reload failed: {failure}\n" +
+        "error": f"Reload failed: {failure}\n" +
                  (f"Recovery failed: {recovery}\n" if recovery else f"{undone}; unrelated files were not changed.\n") +
                  (f"Recovery copy retained at {artifact}; inspect it for concurrent edits before removing it.\n" if artifact else "") +
+                 (f"{warning}\n" if warning else "") +
                  (f"Recovery reload failed: {second_failure}. Runtime state is uncertain." if second_failure else "Recovery reload succeeded; runtime matches current disk settings."),
         "disk": "external-or-unrecovered" if recovery else "restored",
         "recoveryArtifact": artifact,
         "runtime": "uncertain" if second_failure else "reloaded",
+        "warning": warning,
     }
 
 
