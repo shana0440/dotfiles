@@ -37,7 +37,7 @@ def options():
     }
 
 
-def validate(draft):
+def encode_job(draft):
     if not isinstance(draft, dict):
         raise ValueError("Expected a job draft")
     name = draft.get("name", "")
@@ -112,7 +112,7 @@ def rollback(path, identity, content):
 
 
 def create(draft):
-    name, content = validate(draft)
+    name, content = encode_job(draft)
     directory = home() / "jobs"
     directory.mkdir(exist_ok=True)
     path = directory / f"{name}.toml"

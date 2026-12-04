@@ -15,6 +15,7 @@ Item {
     property string error: ""
     property var outcome: null
     readonly property bool busy: saveProcess.running
+    readonly property bool modelSuggestionsOpen: modelPopup.opened
     readonly property var draft: ({ name: nameField.text, model: modelField.text, takesFrom: selectedColumns, requiresTags: selectedTags, instructions: instructionsField.text })
     readonly property var draftPreview: Object.assign({}, draft, {
         instructions: readInstructions(0, 512).text,
@@ -29,12 +30,8 @@ Item {
     function scrollToEnd() { scroller.contentY = Math.max(0, scroller.contentHeight - scroller.height) }
 
     function start() {
-        nameField.text = ""
-        modelField.text = ""
-        instructionsField.text = ""
+        setDraft({})
         tagField.text = ""
-        selectedColumns = []
-        selectedTags = []
         confirmDiscard = false
         error = ""
         outcome = null
@@ -310,6 +307,8 @@ Item {
                     width: 34
                     height: parent.height
                     Accessible.name: "Show model suggestions"
+                    // Pointer presses must not steal focus: the input closes the list on focus loss, which would reopen it on click.
+                    focusPolicy: Qt.TabFocus
                     contentItem: Text { text: "⌄"; color: Theme.Colors.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     background: Rectangle { color: "transparent"; radius: 6; border.color: parent.activeFocus ? Theme.Colors.info : "transparent" }
                     onClicked: {

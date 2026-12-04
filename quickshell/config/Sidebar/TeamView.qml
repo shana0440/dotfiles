@@ -9,7 +9,7 @@ Item {
     readonly property var team: Services.MeiTeam
     property bool creating: false
     property string notice: ""
-    readonly property var formState: ({ creating: creating, dirty: form.dirty, busy: form.busy, confirmDiscard: form.confirmDiscard, error: form.error, draft: form.draftPreview, choices: form.choices, outcome: form.outcome })
+    readonly property var formState: ({ creating: creating, dirty: form.dirty, busy: form.busy, confirmDiscard: form.confirmDiscard, error: form.error, draft: form.draftPreview, modelSuggestionsOpen: form.modelSuggestionsOpen, choices: form.choices, outcome: form.outcome })
     signal closeRequested()
 
     function createJob() {
