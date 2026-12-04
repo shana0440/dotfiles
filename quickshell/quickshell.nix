@@ -26,6 +26,12 @@ let
       exec ${pkgs.python3}/bin/python3 ${./scripts/mei_job.py} "$@"
     '';
   };
+  meiWorker = pkgs.writeShellApplication {
+    name = "mei-worker";
+    text = ''
+      exec ${pkgs.python3}/bin/python3 ${./scripts}/mei_worker.py "$@"
+    '';
+  };
   bluetoothAgent = pkgs.writeShellApplication {
     name = "bluetooth-pairing-agent";
     text = ''
@@ -83,7 +89,7 @@ let
   '';
 in
 {
-  home.packages = [ quickshellWithVideo pkgs.pipewire playbackMonitor systemStatus meiTeam meiJob launcherBadgeMonitor bluetoothAgent imagePicker linkPreview ]
+  home.packages = [ quickshellWithVideo pkgs.pipewire playbackMonitor systemStatus meiTeam meiJob meiWorker launcherBadgeMonitor bluetoothAgent imagePicker linkPreview ]
     ++ lib.optionals pkgs.stdenv.isLinux [
       pkgs.cava
       pkgs.libnotify

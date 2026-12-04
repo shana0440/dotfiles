@@ -46,6 +46,32 @@ Both honor `MEI_HOME`; create returns JSON describing disk/runtime state and rel
 recovery. After failed reload, inspect the reported `recoveryArtifact` for concurrent
 edits before removing it; this hidden copy is excluded from mei's job list.
 
+### Create a worker
+
+Call `sidebar createWorker`, then `sidebar workerDraft '<JSON>'` with `name`, an
+existing `job`, `paused` (default `true`) and multiline `instructions` appended to
+the job's. `model`, `takesFrom` and `requiresTags` override the job: omit them or
+set `null` to inherit; `[]` is an explicit empty override. Call `saveWorker`.
+Read `state`'s `workerForm` for choices (`jobs` with their settings), the
+`inherited` settings, `duplicateName`, errors and save outcome. Its draft preview,
+`sidebar workerInstructions <offset> <limit>`, and `cancelWorker`,
+`continueWorker` and `discardWorker` work like the job form's.
+
+When Save finds that the job changed, the form shows the job's new settings
+and keeps the draft; check them and save again. When a worker with the same name
+was created after the form loaded, `workerForm.conflict` is set: call
+`overwriteWorker` to replace that version, or `discardWorkerConflict` to drop the
+draft and load its current settings (`loadedFrom`). If that worker was removed or
+cannot be read, Discard keeps the draft and sets `error`.
+
+For direct automation, run `mei-worker options`, `mei-worker load <name>` (choices
+plus that worker's settings) or `mei-worker create '<JSON>'` (or `-` for stdin)
+with the same draft; it behaves like `mei-job`, and reports leftover backups in
+`warning`. Add
+`reviewedJob` (the job's settings from `options`) to reject a save after the
+job changed, and `overwrite` (a conflict's `version`) to replace that exact
+version. Enable a paused worker with `mei worker resume <name>`.
+
 ### Delete a job
 
 Call `sidebar deleteJob <name>` to open its confirmation, then

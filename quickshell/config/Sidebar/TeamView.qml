@@ -8,20 +8,38 @@ Item {
 
     readonly property var team: Services.MeiTeam
     property bool creating: false
+    property bool creatingWorker: false
     property string deleting: ""
     property string notice: ""
     readonly property var formState: ({ creating: creating, dirty: form.dirty, busy: form.busy, confirmDiscard: form.confirmDiscard, error: form.error, draft: form.draftPreview, modelSuggestionsOpen: form.modelSuggestionsOpen, choices: form.choices, outcome: form.outcome })
+    readonly property var workerFormState: ({ creating: creatingWorker, dirty: workerForm.dirty, busy: workerForm.busy, loadingChoices: workerForm.loadingChoices, confirmDiscard: workerForm.confirmDiscard, duplicateName: workerForm.duplicateName, conflict: workerForm.conflict, loadedFrom: workerForm.loadedFrom, error: workerForm.error, draft: workerForm.draftPreview, inherited: workerForm.inherited, modelSuggestionsOpen: workerForm.modelSuggestionsOpen, choices: workerForm.choices, outcome: workerForm.outcome })
     readonly property var deleteState: deleting ? deleteView.snapshot : null
     signal closeRequested()
 
+    function createWorker() {
+        if (creating || creatingWorker || deleting) return
+        creatingWorker = true
+        notice = ""
+        workerForm.start()
+    }
+    function setWorkerDraft(value) { if (creatingWorker && !workerForm.busy) workerForm.setDraft(value) }
+    function readWorkerInstructions(offset, limit) { return workerForm.readInstructions(offset, limit) }
+    function saveWorker() { if (creatingWorker) workerForm.save() }
+    function cancelWorker() { if (creatingWorker) workerForm.requestLeave(false) }
+    function discardWorker() { if (creatingWorker) workerForm.discard() }
+    function continueWorker() { workerForm.confirmDiscard = false }
+    function overwriteWorker() { if (creatingWorker) workerForm.overwrite() }
+    function discardWorkerConflict() { if (creatingWorker) workerForm.discardConflict() }
+
     function createJob() {
-        if (creating || deleting) return
+        if (creating || creatingWorker || deleting) return
         creating = true
         notice = ""
         form.start()
     }
     function requestClose() {
         if (creating) return form.requestLeave(true)
+        if (creatingWorker) return workerForm.requestLeave(true)
         if (deleteView.busy) return false
         deleting = ""
         return true
@@ -64,6 +82,21 @@ Item {
         onDeleted: name => {
             root.deleting = ""
             root.notice = "Deleted job “" + name + "”. mei reloaded."
+            root.team.refresh()
+        }
+    }
+
+    WorkerForm {
+        id: workerForm
+        anchors.fill: parent
+        visible: root.creatingWorker
+        onFinished: closeSidebar => {
+            root.creatingWorker = false
+            if (closeSidebar) root.closeRequested()
+        }
+        onSaved: name => {
+            root.creatingWorker = false
+            root.notice = (workerForm.outcome.disk === "overwritten" ? "Overwrote" : "Created") + " worker “" + name + "”" + (workerForm.draft.paused ? ", paused until you enable it" : "") + ". mei reloaded." + (workerForm.outcome.warning ? " " + workerForm.outcome.warning : "")
             root.team.refresh()
         }
     }
@@ -129,7 +162,7 @@ Item {
     }
 
     Flickable {
-        visible: !root.creating && root.deleting === ""
+        visible: !root.creating && !root.creatingWorker && root.deleting === ""
         anchors.fill: parent
         anchors.margins: 16
         contentHeight: content.implicitHeight
@@ -176,7 +209,19 @@ Item {
                 color: Theme.Colors.info
             }
 
-            Heading { text: "Workers" }
+            Item {
+                width: parent.width
+                height: 32
+                Heading { text: "Workers"; anchors.verticalCenter: parent.verticalCenter; topPadding: 0 }
+                Button {
+                    anchors.right: parent.right
+                    text: "Add worker"
+                    implicitHeight: 32
+                    palette.buttonText: Theme.Colors.foreground
+                    background: Rectangle { radius: 6; color: Theme.Colors.highlight; border.color: Theme.Colors.ring }
+                    onClicked: root.createWorker()
+                }
+            }
 
             Repeater {
                 model: root.team.workers
