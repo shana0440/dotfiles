@@ -7,15 +7,15 @@ Item {
     id: root
 
     readonly property var team: Services.MeiTeam
-    property bool creating: false
+    property bool formOpen: false
     property bool creatingWorker: false
     property string notice: ""
-    readonly property var formState: ({ creating: creating, dirty: form.dirty, busy: form.busy, confirmDiscard: form.confirmDiscard, error: form.error, draft: form.draftPreview, modelSuggestionsOpen: form.modelSuggestionsOpen, choices: form.choices, outcome: form.outcome })
+    readonly property var formState: ({ creating: formOpen && !form.editing, editing: formOpen ? form.editing : "", loading: form.loading, affectedWorkers: form.affectedWorkers.map(name => ({ name: name, state: form.workerState(name) })), normalizes: form.normalizes, problem: form.problem, conflict: form.conflict, dirty: form.dirty, busy: form.busy, confirmDiscard: form.confirmDiscard, error: form.error, draft: form.draftPreview, modelSuggestionsOpen: form.modelSuggestionsOpen, choices: form.choices, outcome: form.outcome })
     readonly property var workerFormState: ({ creating: creatingWorker, dirty: workerForm.dirty, busy: workerForm.busy, loadingChoices: workerForm.loadingChoices, confirmDiscard: workerForm.confirmDiscard, duplicateName: workerForm.duplicateName, conflict: workerForm.conflict, loadedFrom: workerForm.loadedFrom, error: workerForm.error, draft: workerForm.draftPreview, inherited: workerForm.inherited, modelSuggestionsOpen: workerForm.modelSuggestionsOpen, choices: workerForm.choices, outcome: workerForm.outcome })
     signal closeRequested()
 
     function createWorker() {
-        if (creating || creatingWorker) return
+        if (formOpen || creatingWorker) return
         creatingWorker = true
         notice = ""
         workerForm.start()
@@ -29,31 +29,36 @@ Item {
     function overwriteWorker() { if (creatingWorker) workerForm.overwrite() }
     function discardWorkerConflict() { if (creatingWorker) workerForm.discardConflict() }
 
-    function createJob() {
-        if (creating || creatingWorker) return
-        creating = true
+    function openForm(name) {
+        if (formOpen || creatingWorker) return
+        formOpen = true
         notice = ""
-        form.start()
+        if (name) team.refresh()
+        form.start(name)
     }
-    function requestClose() { return creating ? form.requestLeave(true) : creatingWorker ? workerForm.requestLeave(true) : true }
-    function setDraft(value) { if (creating) form.setDraft(value) }
+    function createJob() { openForm("") }
+    function editJob(name) { openForm(name) }
+    function requestClose() { return formOpen ? form.requestLeave(true) : creatingWorker ? workerForm.requestLeave(true) : true }
+    function setDraft(value) { if (formOpen) form.setDraft(value) }
     function readInstructions(offset, limit) { return form.readInstructions(offset, limit) }
-    function save() { if (creating) form.save() }
-    function cancel() { if (creating) form.requestLeave(false) }
-    function discard() { if (creating) form.discard() }
+    function save() { if (formOpen) form.save() }
+    function cancel() { if (formOpen) form.requestLeave(false) }
+    function discard() { if (formOpen) form.discard() }
     function continueEditing() { form.confirmDiscard = false }
+    function overwrite() { if (formOpen) form.overwrite() }
+    function discardConflict() { if (formOpen) form.discardConflict() }
 
     JobForm {
         id: form
         anchors.fill: parent
-        visible: root.creating
+        visible: root.formOpen
         onFinished: closeSidebar => {
-            root.creating = false
+            root.formOpen = false
             if (closeSidebar) root.closeRequested()
         }
-        onSaved: name => {
-            root.creating = false
-            root.notice = "Created job “" + name + "”. mei reloaded."
+        onSaved: (name, note) => {
+            root.notice = (form.editing ? "Updated" : "Created") + " job “" + name + "”. mei reloaded." + (note ? " " + note : "")
+            root.formOpen = false
             root.team.refresh()
         }
     }
@@ -134,7 +139,7 @@ Item {
     }
 
     Flickable {
-        visible: !root.creating && !root.creatingWorker
+        visible: !root.formOpen && !root.creatingWorker
         anchors.fill: parent
         anchors.margins: 16
         contentHeight: content.implicitHeight
@@ -268,9 +273,24 @@ Item {
                     id: job
                     required property var modelData
 
-                    Label {
+                    Item {
                         width: parent.width
-                        text: job.modelData.name
+                        height: 28
+                        Label {
+                            width: parent.width - editButton.width - 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: job.modelData.name
+                        }
+                        Button {
+                            id: editButton
+                            anchors.right: parent.right
+                            text: "Edit"
+                            Accessible.name: "Edit job " + job.modelData.name
+                            implicitHeight: 28
+                            palette.buttonText: Theme.Colors.foreground
+                            background: Rectangle { radius: 6; color: Theme.Colors.background; border.color: editButton.activeFocus ? Theme.Colors.info : Theme.Colors.ring }
+                            onClicked: root.editJob(job.modelData.name)
+                        }
                     }
                     Label {
                         width: parent.width

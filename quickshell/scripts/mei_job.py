@@ -1,10 +1,15 @@
+import ctypes
+import fcntl
+import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 
 
@@ -37,12 +42,20 @@ def options():
     }
 
 
+def job_name(name):
+    if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", name):
+        raise ValueError("Name must start with a letter or number and use only letters, numbers, _ or -.")
+    return name
+
+
+def revision(content):
+    return hashlib.sha256(content).hexdigest()
+
+
 def encode_job(draft):
     if not isinstance(draft, dict):
         raise ValueError("Expected a job draft")
-    name = draft.get("name", "")
-    if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", name):
-        raise ValueError("Name must start with a letter or number and use only letters, numbers, _ or -.")
+    name = job_name(draft.get("name", ""))
     model = draft.get("model", "")
     if not isinstance(model, str) or not re.fullmatch(r"[^\s/]+/\S+", model):
         raise ValueError("Enter a model as provider/id.")
@@ -85,21 +98,184 @@ def unchanged(path, identity, content):
     return (stat.st_dev, stat.st_ino) == identity and path.read_bytes() == content
 
 
-def rollback(path, identity, content):
+def write_hidden(directory, prefix, content, mode=None):
+    fd, temporary = tempfile.mkstemp(prefix=prefix, dir=directory)
+    try:
+        with os.fdopen(fd, "wb") as output:
+            if mode is not None:
+                os.fchmod(output.fileno(), mode)
+            output.write(content)
+            output.flush()
+            os.fsync(output.fileno())
+            stat = os.fstat(output.fileno())
+    except BaseException:
+        os.unlink(temporary)
+        raise
+    return Path(temporary), (stat.st_dev, stat.st_ino)
+
+
+libc = ctypes.CDLL(None, use_errno=True)
+
+
+def exchange(first, second):
+    at_fdcwd, rename_exchange = -100, 2
+    if libc.renameat2(at_fdcwd, os.fsencode(first), at_fdcwd, os.fsencode(second), rename_exchange) != 0:
+        number = ctypes.get_errno()
+        raise OSError(number, os.strerror(number), str(second))
+
+
+@dataclass
+class Kept:
+    path: str
+    reason: str
+
+
+@dataclass
+class Discarded:
+    pass
+
+
+@dataclass
+class Differs:
+    current: bytes | None
+
+
+@dataclass
+class Published:
+    leftover: Kept | None
+
+
+@dataclass
+class Refused:
+    current: bytes | None
+    kept: str | None
+
+
+@dataclass
+class Stranded:
+    current: bytes | None
+    kept: str
+    problem: str
+
+
+def read_or_none(path):
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
+UNREMOVABLE = "it could not be removed; it is a hidden duplicate and can be deleted"
+STILL_OPEN = "another program has it open and may still write to it"
+
+
+def remove_or_keep(path):
+    try:
+        path.unlink(missing_ok=True)
+        return None
+    except OSError:
+        return Kept(str(path), UNREMOVABLE)
+
+
+def read_descriptor(fd):
+    os.lseek(fd, 0, os.SEEK_SET)
+    chunks = []
+    while chunk := os.read(fd, 1 << 16):
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def take_write_lease(fd):
+    try:
+        fcntl.fcntl(fd, fcntl.F_SETLEASE, fcntl.F_WRLCK)
+        return True
+    except OSError:
+        return False
+
+
+def still_leased(fd):
+    return fcntl.fcntl(fd, fcntl.F_GETLEASE) == fcntl.F_WRLCK
+
+
+def unlink_if_same_file(path, stat):
+    try:
+        if not os.path.samestat(os.lstat(path), stat):
+            return False
+        Path(path).unlink()
+        return True
+    except OSError:
+        return False
+
+
+def discard_unless_changed_or_open(path, expected, identity=None):
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return Differs(read_or_none(path))
+    try:
+        leased = take_write_lease(fd)
+        stat = os.fstat(fd)
+        current = read_descriptor(fd)
+        if current != expected or (identity is not None and (stat.st_dev, stat.st_ino) != identity):
+            return Differs(current)
+        if not leased or not still_leased(fd):
+            return Kept(str(path), STILL_OPEN)
+        return Discarded() if unlink_if_same_file(path, stat) else Kept(str(path), UNREMOVABLE)
+    finally:
+        os.close(fd)
+
+
+def live_version(path, ours):
+    try:
+        return "ours" if path.read_bytes() == ours else "other"
+    except FileNotFoundError:
+        return "missing"
+    except OSError:
+        return "other"
+
+
+LIVE_PHRASES = {"missing": "the job file is now missing", "other": "the job file now holds another version"}
+
+
+def replace_if_unchanged(path, content, mode, expected, prefix):
+    staged, _ = write_hidden(path.parent, prefix, content, mode)
+    try:
+        exchange(staged, path)
+    except BaseException:
+        remove_or_keep(staged)
+        raise
+    match discard_unless_changed_or_open(staged, expected):
+        case Discarded():
+            return Published(leftover=None)
+        case Kept() as kept:
+            return Published(leftover=kept)
+        case Differs(current):
+            pass
+    try:
+        exchange(staged, path)
+    except OSError as error:
+        return Stranded(current, kept=str(staged), problem=str(error))
+    match discard_unless_changed_or_open(staged, content):
+        case Discarded():
+            return Refused(current, kept=None)
+        case _:
+            return Refused(current, kept=str(staged))
+
+
+def remove_created(path, identity, content):
     detached = None
     try:
         if not unchanged(path, identity, content):
-            return "The new job was changed externally; left that file untouched.", None
+            return "This job's file was changed externally; left that file untouched.", None
         fd, temporary = tempfile.mkstemp(prefix=".recover-job-", dir=path.parent)
         os.close(fd)
         detached = Path(temporary)
-        try:
-            os.replace(path, detached)
-        except FileNotFoundError:
-            detached.unlink()
-            return "", None
-        if unchanged(detached, identity, content):
-            return "", str(detached)
+        os.replace(path, detached)
+        match discard_unless_changed_or_open(detached, content, identity):
+            case Discarded():
+                return "", None
+            case Kept(kept, _):
+                return "", kept
         try:
             os.link(detached, path, follow_symlinks=False)
         except FileExistsError:
@@ -111,43 +287,66 @@ def rollback(path, identity, content):
         return str(error), str(detached) if detached and detached.exists() else None
 
 
+def restore_previous(path, content, previous):
+    old, mode = previous
+    try:
+        outcome = replace_if_unchanged(path, old, mode, content, ".restore-job-")
+    except FileNotFoundError:
+        return "This job's file was removed externally; left it removed.", None
+    except OSError as error:
+        return str(error), None
+    match outcome:
+        case Published(leftover):
+            return "", leftover and leftover.path
+        case Refused(_, kept):
+            return "This job's file was changed externally; left that version in place.", kept
+        case Stranded(_, kept, problem):
+            live = live_version(path, old)
+            on_disk = "the previous settings are on disk" if live == "ours" else LIVE_PHRASES[live]
+            return (f"This job's file was changed externally and putting that version back failed ({problem}); "
+                    f"{on_disk} and the external version is kept."), kept
+
+
+def leftover_note(leftover):
+    return f"Kept the replaced copy at {leftover.path}: {leftover.reason}." if leftover else ""
+
+
 def create(draft):
     name, content = encode_job(draft)
     directory = home() / "jobs"
     directory.mkdir(exist_ok=True)
     path = directory / f"{name}.toml"
-    fd, temporary = tempfile.mkstemp(prefix=".create-job-", dir=directory)
-    published = False
-    cleanup_error = ""
+    temporary, identity = write_hidden(directory, ".create-job-", content)
     try:
-        with os.fdopen(fd, "wb") as output:
-            output.write(content)
-            output.flush()
-            os.fsync(output.fileno())
-            stat = os.fstat(output.fileno())
-            identity = (stat.st_dev, stat.st_ino)
-        try:
-            os.link(temporary, path)
-            published = True
-        except FileExistsError:
-            return {"ok": False, "error": f'Job "{name}" already exists. Choose another name; nothing was overwritten.', "disk": "unchanged"}
-    finally:
-        try:
-            os.unlink(temporary)
-        except OSError as error:
-            if not published:
-                raise
-            cleanup_error = f"Could not remove temporary file {temporary}: {error}"
-    failure = cleanup_error or reload()
+        os.link(temporary, path)
+    except FileExistsError:
+        remove_or_keep(temporary)
+        return {"ok": False, "error": f'Job "{name}" already exists. Choose another name; nothing was overwritten.', "disk": "unchanged"}
+    except BaseException:
+        remove_or_keep(temporary)
+        raise
+    return reload_or_recover({"name": name, "disk": "created"}, remove_or_keep(temporary),
+                             lambda: remove_created(path, identity, content), None)
+
+
+def reload_or_recover(success, leftover, rollback, previous):
+    note = leftover_note(leftover)
+    failure = reload()
     if not failure:
-        return {"ok": True, "name": name, "disk": "created", "runtime": "reloaded"}
-    recovery, artifact = rollback(path, identity, content)
+        return {"ok": True, **success, "runtime": "reloaded", "leftover": leftover and leftover.path, "note": note}
+    return recover(failure, rollback(), previous, note)
+
+
+def recover(failure, rollback, previous, note=""):
+    recovery, artifact = rollback
     second_failure = reload()
+    undone = "This job's file was removed" if previous is None else "This job's previous settings were restored"
     return {
         "ok": False,
         "error": f"Save/reload failed: {failure}\n" +
-                 (f"Recovery failed: {recovery}\n" if recovery else "This job's file was removed; unrelated files were not changed.\n") +
+                 (f"Recovery failed: {recovery}\n" if recovery else f"{undone}; unrelated files were not changed.\n") +
                  (f"Recovery copy retained at {artifact}; inspect it for concurrent edits before removing it.\n" if artifact else "") +
+                 (f"{note}\n" if note else "") +
                  (f"Recovery reload failed: {second_failure}. Runtime state is uncertain." if second_failure else "Recovery reload succeeded; runtime matches current disk settings."),
         "disk": "external-or-unrecovered" if recovery else "restored",
         "recoveryArtifact": artifact,
@@ -155,15 +354,120 @@ def create(draft):
     }
 
 
+def decode_job(name, content):
+    settings = tomllib.loads(content.decode())
+    return {
+        "name": name,
+        "model": settings.get("model", ""),
+        "takesFrom": settings.get("takes_from", []),
+        "requiresTags": settings.get("requires_tags", []),
+        "instructions": settings.get("instructions", ""),
+    }
+
+
+def workers_of(name):
+    using = []
+    for path in sorted((home() / "workers").glob("*.toml")):
+        try:
+            if tomllib.loads(path.read_text()).get("job") == name:
+                using.append(path.stem)
+        except (OSError, tomllib.TOMLDecodeError):
+            continue
+    return using
+
+
+def show(name):
+    path = home() / "jobs" / f"{job_name(name)}.toml"
+    try:
+        content = path.read_bytes()
+    except FileNotFoundError:
+        raise ValueError(f'Job "{name}" does not exist.')
+    draft = decode_job(name, content)
+    try:
+        _, encoded = encode_job(draft)
+        problem = ""
+    except ValueError as error:
+        encoded, problem = None, f"Fix before saving: {error}"
+    return {
+        "ok": True,
+        "draft": draft,
+        "revision": revision(content),
+        "normalizes": encoded != content,
+        "problem": problem,
+        "workers": workers_of(name),
+    }
+
+
+def conflict(name, content):
+    return {
+        "ok": False,
+        "conflict": True,
+        "currentRevision": None if content is None else revision(content),
+        "error": f'Job "{name}" was changed outside this form after you opened it. Overwrite saves your draft over it; Discard loads the current settings.',
+        "disk": "unchanged",
+    }
+
+
+def missing(name):
+    return {"ok": False, "error": f'Job "{name}" no longer exists. Nothing was saved; your draft is retained.', "disk": "unchanged"}
+
+
+def update(draft):
+    name, content = encode_job(draft)
+    loaded = draft.get("revision")
+    if not isinstance(loaded, str):
+        raise ValueError("Missing the revision this draft was loaded from. Reopen the job.")
+    path = home() / "jobs" / f"{name}.toml"
+    try:
+        previous = path.read_bytes()
+        mode = path.stat().st_mode & 0o7777
+    except FileNotFoundError:
+        return missing(name)
+    if revision(previous) != loaded:
+        return conflict(name, previous)
+    try:
+        outcome = replace_if_unchanged(path, content, mode, previous, ".edit-job-")
+    except FileNotFoundError:
+        return missing(name)
+    except OSError as error:
+        return {"ok": False, "error": f"Could not write the job file: {error}. Nothing was saved; your draft is retained.", "disk": "unchanged"}
+    match outcome:
+        case Refused(current, kept):
+            result = conflict(name, current)
+            if kept:
+                result["error"] += f"\nAnother edit raced this check; it was kept at {kept}."
+            return result
+        case Stranded(_, kept, problem):
+            live = live_version(path, content)
+            on_disk = "Your draft is on disk" if live == "ours" else LIVE_PHRASES[live].capitalize()
+            return {
+                "ok": False,
+                "error": (f'Job "{name}" was changed outside this form while saving, and putting that version back failed ({problem}). '
+                          f"{on_disk}; the external version is kept at {kept}. mei was not reloaded; "
+                          "compare them and reload when the file is right."),
+                "disk": "draft-saved-external-kept" if live == "ours" else "external-or-unrecovered",
+                "recoveryArtifact": kept,
+                "runtime": "not-reloaded",
+            }
+    return reload_or_recover({"name": name, "disk": "updated", "revision": revision(content)}, outcome.leftover,
+                             lambda: restore_previous(path, content, (previous, mode)), (previous, mode))
+
+
 def main():
+    signal.signal(signal.SIGIO, signal.SIG_IGN)
     try:
         if sys.argv[1:] == ["options"]:
             result = options()
-        elif len(sys.argv) == 3 and sys.argv[1] == "create":
-            result = create(json.load(sys.stdin) if sys.argv[2] == "-" else json.loads(sys.argv[2]))
+        elif len(sys.argv) == 3 and sys.argv[1] == "show":
+            result = show(sys.argv[2])
+        elif len(sys.argv) == 3 and sys.argv[1] in ("create", "update"):
+            draft = json.load(sys.stdin) if sys.argv[2] == "-" else json.loads(sys.argv[2])
+            result = (create if sys.argv[1] == "create" else update)(draft)
         else:
-            raise ValueError("Usage: mei-job options | mei-job create '<JSON draft>' | mei-job create - < draft.json")
-    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
+            raise ValueError("Usage: mei-job options | mei-job show <name> | mei-job create|update '<JSON draft>' | mei-job create|update - < draft.json")
+    except OSError as error:
+        result = {"ok": False, "error": f"{error}. Nothing was changed on disk.", "disk": "unchanged"}
+    except (ValueError, KeyError, tomllib.TOMLDecodeError, subprocess.TimeoutExpired) as error:
         result = {"ok": False, "error": str(error), "disk": "unchanged"}
     print(json.dumps(result))
 
