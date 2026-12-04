@@ -25,7 +25,8 @@ description: Control the user's Linux desktop (Hyprland and the Quickshell deskt
 
 Call `sidebar createJob`, then `sidebar jobDraft '<JSON>'` with `name`, `model`
 (`provider/id`), `takesFrom`, `requiresTags` and multiline `instructions`; call
-`saveJob`. Read `state`'s `jobForm` for choices, errors, save outcome and a draft
+`saveJob`. Read `state`'s `jobForm` for choices, errors, save outcome,
+whether the model dropdown is open (`modelSuggestionsOpen`) and a draft
 whose `instructions` preview is capped at 512 UTF-16 code units;
 `instructionsLength` and `instructionsTruncated` describe the full retained text.
 Read it with `sidebar jobInstructions <offset> <limit>`: the JSON reply contains
