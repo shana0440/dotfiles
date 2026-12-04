@@ -149,14 +149,6 @@ Item {
                 color: Theme.Colors.info
             }
 
-            Button {
-                text: "Add job"
-                implicitHeight: 32
-                palette.buttonText: Theme.Colors.foreground
-                background: Rectangle { radius: 6; color: Theme.Colors.highlight; border.color: Theme.Colors.ring }
-                onClicked: root.createJob()
-            }
-
             Heading { text: "Workers" }
 
             Repeater {
@@ -211,7 +203,19 @@ Item {
                 font.pixelSize: 12
             }
 
-            Heading { text: "Jobs" }
+            Item {
+                width: parent.width
+                height: 32
+                Heading { text: "Jobs"; anchors.verticalCenter: parent.verticalCenter; topPadding: 0 }
+                Button {
+                    anchors.right: parent.right
+                    text: "Add job"
+                    implicitHeight: 32
+                    palette.buttonText: Theme.Colors.foreground
+                    background: Rectangle { radius: 6; color: Theme.Colors.highlight; border.color: Theme.Colors.ring }
+                    onClicked: root.createJob()
+                }
+            }
 
             Repeater {
                 model: root.team.jobs

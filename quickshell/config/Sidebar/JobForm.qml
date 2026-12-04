@@ -39,6 +39,7 @@ Item {
         error = ""
         outcome = null
         choices = { columns: [], tags: [], models: [] }
+        modelField.search = ""
         optionsLaunch.restart()
         optionsProcess.running = true
         scroller.contentY = 0
@@ -71,6 +72,7 @@ Item {
 
     function requestLeave(closeSidebar) {
         if (busy) return false
+        modelPopup.close()
         if (!dirty) {
             finished(closeSidebar)
             return false
@@ -100,6 +102,7 @@ Item {
 
     function save() {
         if (busy || optionsProcess.running || confirmDiscard) return
+        modelPopup.close()
         if (tagField.text.trim()) addTag(tagField.text)
         error = ""
         outcome = null
@@ -252,10 +255,119 @@ Item {
             Caption { text: "Name" }
             Field { id: nameField; Accessible.name: "Job name"; width: parent.width; placeholderText: "e.g. translator"; selectByMouse: true }
             Caption { text: "Model · provider/id" }
-            Field { id: modelField; Accessible.name: "Model provider/id"; width: parent.width; placeholderText: "Search suggestions or enter a custom model"; selectByMouse: true }
-            Repeater {
-                model: root.choices.models.filter(value => value.toLowerCase().includes(modelField.text.toLowerCase()) && value !== modelField.text).slice(0, 4)
-                Action { required property string modelData; width: fields.width; text: modelData; onClicked: modelField.text = modelData }
+            Item {
+                id: modelField
+                property alias text: modelInput.text
+                property string search: ""
+                readonly property var suggestions: root.choices.models.filter(value => value.toLowerCase().includes(search.toLowerCase()))
+                width: parent.width
+                height: 34
+                onVisibleChanged: if (!visible) modelPopup.close()
+
+                function choose(value) {
+                    text = value
+                    modelPopup.close()
+                    modelInput.forceActiveFocus()
+                }
+                function step(direction) {
+                    if (!modelPopup.opened) {
+                        search = modelInput.text
+                        modelPopup.open()
+                    }
+                    suggestionsList.currentIndex = Math.max(0, Math.min(suggestions.length - 1, suggestionsList.currentIndex + direction))
+                }
+
+                Field {
+                    id: modelInput
+                    anchors.fill: parent
+                    rightPadding: 34
+                    Accessible.name: "Model provider/id"
+                    Accessible.role: Accessible.ComboBox
+                    placeholderText: "Search or enter provider/id"
+                    selectByMouse: true
+                    onTextEdited: {
+                        modelField.search = text
+                        suggestionsList.currentIndex = -1
+                        modelPopup.open()
+                    }
+                    Keys.onDownPressed: modelField.step(1)
+                    Keys.onUpPressed: modelField.step(-1)
+                    Keys.onEscapePressed: event => {
+                        if (modelPopup.opened) modelPopup.close()
+                        else event.accepted = false
+                    }
+                    Keys.onTabPressed: event => { modelPopup.close(); event.accepted = false }
+                    Keys.onBacktabPressed: event => { modelPopup.close(); event.accepted = false }
+                    onActiveFocusChanged: if (!activeFocus) modelPopup.close()
+                    onAccepted: {
+                        if (modelPopup.opened && suggestionsList.currentIndex >= 0)
+                            modelField.choose(modelField.suggestions[suggestionsList.currentIndex])
+                        else modelPopup.close()
+                    }
+                }
+                ToolButton {
+                    anchors.right: parent.right
+                    width: 34
+                    height: parent.height
+                    Accessible.name: "Show model suggestions"
+                    contentItem: Text { text: "⌄"; color: Theme.Colors.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle { color: "transparent"; radius: 6; border.color: parent.activeFocus ? Theme.Colors.info : "transparent" }
+                    onClicked: {
+                        if (modelPopup.opened) modelPopup.close()
+                        else {
+                            modelField.search = ""
+                            suggestionsList.currentIndex = -1
+                            modelInput.forceActiveFocus()
+                            modelPopup.open()
+                        }
+                    }
+                }
+                Popup {
+                    id: modelPopup
+                    closePolicy: Popup.CloseOnPressOutsideParent
+                    y: modelField.height + 4
+                    width: modelField.width
+                    padding: 4
+                    implicitHeight: Math.min(200, contentItem.implicitHeight + 8)
+                    contentItem: ListView {
+                        id: suggestionsList
+                        clip: true
+                        implicitHeight: contentHeight || 32
+                        model: modelField.suggestions
+                        currentIndex: -1
+                        ScrollIndicator.vertical: ScrollIndicator {}
+                        Text {
+                            visible: modelField.suggestions.length === 0
+                            anchors.centerIn: parent
+                            text: "No suggestions · use provider/id"
+                            color: Theme.Colors.muted
+                            font.family: Theme.Fonts.family
+                            font.pixelSize: 12
+                        }
+                        delegate: ItemDelegate {
+                            required property int index
+                            required property string modelData
+                            width: suggestionsList.width
+                            height: 32
+                            highlighted: hovered || suggestionsList.currentIndex === index
+                            contentItem: Text {
+                                text: modelData
+                                color: Theme.Colors.foreground
+                                font.family: Theme.Fonts.family
+                                font.pixelSize: 12
+                                elide: Text.ElideRight
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle { radius: 4; color: parent.highlighted ? Theme.Colors.highlight : "transparent" }
+                            onClicked: modelField.choose(modelData)
+                        }
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: Theme.Colors.background
+                        border.color: Theme.Colors.ring
+                    }
+                }
             }
             Caption { text: "Pickup columns · empty means no pickup" }
             Flow {
@@ -277,7 +389,37 @@ Item {
                 spacing: 4
                 Repeater {
                     model: root.selectedTags
-                    Action { required property string modelData; text: modelData + " ×"; onClicked: root.selectedTags = root.selectedTags.filter(value => value !== modelData) }
+                    Rectangle {
+                        id: tagChip
+                        required property string modelData
+                        width: Math.min(fields.width, tagLabel.implicitWidth + removeTag.width + 16)
+                        height: 28
+                        radius: 6
+                        color: Theme.Colors.highlight
+                        border.color: Theme.Colors.edge
+                        Text {
+                            id: tagLabel
+                            width: tagChip.width - removeTag.width - 16
+                            elide: Text.ElideRight
+                            x: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: tagChip.modelData
+                            font.family: Theme.Fonts.family
+                            font.pixelSize: 12
+                            color: Theme.Colors.foreground
+                        }
+                        ToolButton {
+                            id: removeTag
+                            anchors.right: parent.right
+                            width: 28
+                            height: parent.height
+                            text: "×"
+                            Accessible.name: "Remove tag " + tagChip.modelData
+                            contentItem: Text { text: removeTag.text; color: removeTag.hovered ? Theme.Colors.foreground : Theme.Colors.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            background: Rectangle { radius: 6; color: "transparent"; border.color: removeTag.activeFocus ? Theme.Colors.info : "transparent" }
+                            onClicked: root.selectedTags = root.selectedTags.filter(value => value !== tagChip.modelData)
+                        }
+                    }
                 }
             }
             RowLayout {
