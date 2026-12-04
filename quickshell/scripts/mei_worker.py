@@ -64,12 +64,13 @@ def load(name):
     if not NAME.fullmatch(name):
         raise ValueError(f'"{name}" is not a worker name.')
     try:
-        worker = as_draft(name, (home() / "workers" / f"{name}.toml").read_bytes())
+        content = (home() / "workers" / f"{name}.toml").read_bytes()
     except FileNotFoundError:
         return {**options(), "ok": False, "removed": True, "error": f'Worker "{name}" was removed before Discard. Your draft is kept; save it to create the worker, or Cancel.'}
+    worker = as_draft(name, content)
     choices = options()
     missing = worker["job"] not in choices["jobs"]
-    return {**choices, "ok": True, "worker": worker, "warning": f'Worker "{name}" uses job "{worker["job"]}", which does not exist.' if missing else ""}
+    return {**choices, "ok": True, "worker": worker, "version": version(content), "warning": f'Worker "{name}" uses job "{worker["job"]}", which does not exist.' if missing else ""}
 
 
 def names(values, kind):
@@ -164,23 +165,26 @@ class Outcome(Exception):
         self.result = result
 
 
-def replace(path, name, content, confirmed):
+def replace(path, name, content, confirmed, editing):
     previous = detach(path, ".replaced-worker-")
     failure = "it changed after you were shown it"
+    stale = True
     try:
         if version(previous.read_bytes()) == confirmed:
             identity, warning = publish(path, content)
             return identity, previous, warning
     except FileExistsError:
-        failure = "another version appeared while overwriting"
+        failure, stale = "another version appeared while overwriting", False
     except OSError as error:
-        failure = str(error)
+        failure, stale = str(error), False
     problem, cleanup = restore(path, previous)
     if problem and path.exists():
-        raise Outcome({**conflict(path, name), "error": f"Did not overwrite: {failure}. {problem}", "recoveryArtifact": str(previous)})
+        raise Outcome({**conflict(path, name, editing), "error": f"Did not overwrite: {failure}. {problem}", "recoveryArtifact": str(previous)})
     if problem:
         raise Outcome({"ok": False, "error": f"Did not overwrite: {failure}. {problem}", "disk": "unrecovered", "recoveryArtifact": str(previous), "runtime": "unchanged"})
-    raise Outcome({**conflict(path, name), "error": f"Did not overwrite: {failure}. The version on disk was left in place; check it, then Overwrite or Discard." + (f" {cleanup}" if cleanup else ""), "warning": cleanup})
+    current = conflict(path, name, editing)
+    error = current["error"] if editing and stale else f"Did not overwrite: {failure}. The version on disk was left in place; check it, then Overwrite or Discard."
+    raise Outcome({**current, "error": error + (f" {cleanup}" if cleanup else ""), "warning": cleanup})
 
 
 def restore(path, previous):
@@ -191,6 +195,9 @@ def restore(path, previous):
     except OSError as error:
         return f"Could not restore the version you overwrote from {previous}: {error}", ""
     return "", remove(previous, "the backup of the version you overwrote")
+
+
+DELETED = "The worker file was deleted elsewhere while reloading; it stays deleted on disk."
 
 
 def rollback(path, identity, content):
@@ -205,7 +212,7 @@ def rollback(path, identity, content):
             os.replace(path, detached)
         except FileNotFoundError:
             detached.unlink()
-            return "", None
+            return DELETED, None
         if unchanged(detached, identity, content):
             return "", str(detached)
         try:
@@ -214,26 +221,38 @@ def rollback(path, identity, content):
             return "An external replacement raced recovery; current file retained.", str(detached)
         return "An external edit raced recovery; that version was restored untouched.", str(detached)
     except FileNotFoundError:
-        return "", str(detached) if detached and detached.exists() else None
+        return DELETED, str(detached) if detached and detached.exists() else None
     except OSError as error:
         return str(error), str(detached) if detached and detached.exists() else None
 
 
-def conflict(path, name):
+def conflict(path, name, editing):
     try:
         current = path.read_bytes()
     except FileNotFoundError:
-        return {"ok": False, "conflict": "worker", "version": None, "error": f'Worker "{name}" was removed while saving. Save again to create it.', "disk": "unchanged"}
+        removed = (f'Worker "{name}" was deleted elsewhere after you opened it. Overwrite to recreate it with your draft, or Discard your draft.'
+                   if editing else f'Worker "{name}" was removed while saving. Save again to create it.')
+        return {"ok": False, "conflict": "worker", "version": None, "error": removed, "disk": "unchanged"}
     return {
         "ok": False,
         "conflict": "worker",
         "version": version(current),
-        "error": f'Worker "{name}" was created elsewhere after you opened this form. Overwrite it with your draft, or discard your draft and load its current settings.',
+        "error": f'Worker "{name}" was {"changed" if editing else "created"} elsewhere after you opened this form. Overwrite it with your draft, or discard your draft and load its current settings.',
         "disk": "unchanged",
     }
 
 
 def create(request):
+    return save(request, request.get("overwrite"), False)
+
+
+def update(request):
+    if not isinstance(request, dict) or "version" not in request:
+        raise ValueError("Add the version the draft was loaded from (from mei-worker load), or null to recreate a deleted worker.")
+    return save(request, request["version"], True)
+
+
+def save(request, confirmed, editing):
     name, content = encode_worker(request)
     current_job = changed_inheritance(request, request.get("reviewedJob"))
     if current_job:
@@ -248,21 +267,20 @@ def create(request):
     directory = home() / "workers"
     directory.mkdir(exist_ok=True)
     path = directory / f"{name}.toml"
-    confirmed = request.get("overwrite")
     previous = None
     try:
         if confirmed:
-            identity, previous, warning = replace(path, name, content, confirmed)
+            identity, previous, warning = replace(path, name, content, confirmed, editing)
         else:
             identity, warning = publish(path, content)
     except Outcome as outcome:
         return outcome.result
     except (FileExistsError, FileNotFoundError):
-        return conflict(path, name)
+        return conflict(path, name, editing)
     failure = reload()
     if not failure:
         cleanup = remove(previous, "the backup of the version you overwrote") if previous else ""
-        return {"ok": True, "name": name, "disk": "overwritten" if previous else "created", "runtime": "reloaded", "warning": " ".join(filter(None, [warning, cleanup]))}
+        return {"ok": True, "name": name, "disk": ("updated" if editing else "overwritten") if previous else ("recreated" if editing else "created"), "runtime": "reloaded", "warning": " ".join(filter(None, [warning, cleanup]))}
     recovery, artifact = rollback(path, identity, content)
     cleanup = ""
     if previous and recovery:
@@ -270,7 +288,7 @@ def create(request):
     elif previous:
         recovery, cleanup = restore(path, previous)
     second_failure = reload()
-    undone = "The version you overwrote was restored" if previous else "This worker's file was removed"
+    undone = "The previous version was restored" if previous else "This worker's file was removed"
     warning = " ".join(filter(None, [warning, cleanup]))
     return {
         "ok": False,
@@ -292,10 +310,11 @@ def main():
             result = options()
         elif len(sys.argv) == 3 and sys.argv[1] == "load":
             result = load(sys.argv[2])
-        elif len(sys.argv) == 3 and sys.argv[1] == "create":
-            result = create(json.load(sys.stdin) if sys.argv[2] == "-" else json.loads(sys.argv[2]))
+        elif len(sys.argv) == 3 and sys.argv[1] in ("create", "update"):
+            request = json.load(sys.stdin) if sys.argv[2] == "-" else json.loads(sys.argv[2])
+            result = (create if sys.argv[1] == "create" else update)(request)
         else:
-            raise ValueError("Usage: mei-worker options | mei-worker load <name> | mei-worker create '<JSON draft>' | mei-worker create - < draft.json")
+            raise ValueError("Usage: mei-worker options | mei-worker load <name> | mei-worker create|update '<JSON draft>' | mei-worker create|update - < draft.json")
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         result = {"ok": False, "error": str(error), "disk": "unchanged"}
     print(json.dumps(result))

@@ -57,6 +57,7 @@ Scope {
         function discardJob(): void { teamView.discard() }
         function continueJob(): void { teamView.continueEditing() }
         function createWorker(): void { root.open(); teamView.createWorker() }
+        function editWorker(name: string): void { root.open(); teamView.editWorker(name) }
         function workerDraft(json: string): void { teamView.setWorkerDraft(JSON.parse(json)) }
         function workerInstructions(offset: int, limit: int): string { return JSON.stringify(teamView.readWorkerInstructions(offset, limit)) }
         function saveWorker(): void { teamView.saveWorker() }
