@@ -1,7 +1,6 @@
 pragma Singleton
 import QtQuick
 import Quickshell
-import Quickshell.Io
 
 Singleton {
     id: root
@@ -10,37 +9,64 @@ Singleton {
     property var workers: []
     property string error: ""
     property date checkedAt: new Date(0)
-    readonly property bool loading: snapshot.running
+    property var problems: []
+    property int pending: 0
+    readonly property bool loading: pending > 0
     readonly property bool loaded: checkedAt.getTime() > 0
 
     function refresh() {
-        if (!snapshot.running)
-            snapshot.running = true
+        if (loading) return
+        problems = []
+        pending = 2
+        jobList.run(["job", "list"])
+        workerList.run(["worker", "list"])
     }
 
-    function apply(output) {
-        const data = JSON.parse(output)
-        jobs = data.jobs
-        workers = data.workers
-        error = data.error
+    function settle(problem) {
+        if (problem && !problems.includes(problem)) problems = problems.concat([problem])
+        pending--
+        if (pending > 0) return
+        error = problems.join("\n")
+        checkedAt = new Date()
     }
 
-    Process {
-        id: snapshot
-        command: ["mei-team-snapshot"]
-        stdout: StdioCollector { id: output }
-        stderr: StdioCollector { id: errors }
-        onExited: exitCode => {
-            root.checkedAt = new Date()
-            if (exitCode !== 0) {
-                root.error = errors.text.trim().split("\n").pop() || "mei-team-snapshot failed"
-                return
-            }
-            try {
-                root.apply(output.text)
-            } catch (parseError) {
-                root.error = "Unreadable team snapshot"
-            }
+    function job(listing) {
+        const settings = listing.settings ?? {}
+        return {
+            name: listing.name,
+            workers: listing.workers,
+            model: settings.model ?? "",
+            takesFrom: settings.takes_from ?? [],
+            requiresTags: settings.requires_tags ?? [],
+            error: listing.error ?? ""
         }
+    }
+
+    function worker(listing) {
+        return {
+            name: listing.name,
+            job: listing.job,
+            paused: listing.paused,
+            state: listing.holds ? "busy" : listing.paused ? "paused" : "idle",
+            card: listing.holds ? { id: listing.holds.id, title: listing.holds.title } : null
+        }
+    }
+
+    MeiCommand {
+        id: jobList
+        onReplied: reply => {
+            root.jobs = reply.map(root.job)
+            root.settle("")
+        }
+        onRefused: error => root.settle(error)
+    }
+
+    MeiCommand {
+        id: workerList
+        onReplied: reply => {
+            root.workers = reply.map(root.worker)
+            root.settle("")
+        }
+        onRefused: error => root.settle(error)
     }
 }
