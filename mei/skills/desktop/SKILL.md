@@ -46,6 +46,21 @@ Both honor `MEI_HOME`; create returns JSON describing disk/runtime state and rel
 recovery. After failed reload, inspect the reported `recoveryArtifact` for concurrent
 edits before removing it; this hidden copy is excluded from mei's job list.
 
+### Create a worker
+
+Call `sidebar createWorker`, then `sidebar workerDraft '<JSON>'` with `name`, an
+existing `job`, `paused` (default `true`) and multiline `instructions` appended to
+the job's. `model`, `takesFrom` and `requiresTags` override the job: omit them or
+set `null` to inherit; `[]` is an explicit empty override. Call `saveWorker`.
+Read `state`'s `workerForm` for choices (`jobs` with their settings), the
+`inherited` settings, `duplicateName`, errors and save outcome. Its draft preview,
+`sidebar workerInstructions <offset> <limit>`, and `cancelWorker`,
+`continueWorker` and `discardWorker` work like the job form's.
+
+For direct automation, run `mei-worker options` or `mei-worker create '<JSON>'`
+(or `-` for stdin) with the same draft; it behaves like `mei-job`. Enable a
+paused worker with `mei worker resume <name>`.
+
 ## Act
 
 | To | Run |
