@@ -128,6 +128,20 @@ Delete reports `disk` (`deleted`, `unchanged`, `restored` or `unrecovered`) and
 `runtime` (`reloaded` or `uncertain`); after a failed reload it restores the
 worker and reloads again.
 
+### Delete a job
+
+Call `sidebar deleteJob <name>` to open its confirmation, then
+`confirmDeleteJob` or `cancelDeleteJob`. Read `state`'s `jobDelete`: `workers`
+lists the workers (with `paused`) that block deletion, `deletable` says whether
+confirming will delete, `referencesChanged` means workers started using the job
+after the confirmation opened, and `outcome` holds the delete result. A job is
+never deleted while any worker uses it; move or delete those workers first.
+
+Without the sidebar, run `mei-job check <name>` or `mei-job delete <name>`.
+Delete reports `disk` (`deleted`, `unchanged`, `restored` or `unrecovered`) and
+`runtime` (`reloaded` or `uncertain`); after a failed reload it restores the job
+and reloads again.
+
 ## Act
 
 | To | Run |

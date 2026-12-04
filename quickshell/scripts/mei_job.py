@@ -505,18 +505,138 @@ def update(draft):
                              lambda: restore_previous(path, content, (previous, mode)), (previous, mode))
 
 
+def job_path(name):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", name):
+        raise ValueError(f'"{name}" is not a job name.')
+    return home() / "jobs" / f"{name}.toml"
+
+
+def references(name):
+    directory = home() / "workers"
+    try:
+        entries = sorted(os.scandir(directory), key=lambda entry: entry.name)
+    except FileNotFoundError:
+        return []
+    except OSError as error:
+        raise ValueError(f"Could not read the workers folder, so job references are unknown: {error}") from error
+    found = []
+    for entry in entries:
+        if not entry.name.endswith(".toml"):
+            continue
+        worker = entry.name.removesuffix(".toml")
+        try:
+            settings = tomllib.loads(Path(entry.path).read_text())
+        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+            raise ValueError(f'Could not read worker "{worker}", so its job is unknown: {error}') from error
+        if not isinstance(settings.get("job"), str):
+            raise ValueError(f'Worker "{worker}" names no job, so its job is unknown.')
+        if settings["job"] == name:
+            found.append({"name": worker, "paused": settings.get("paused") is True})
+    return found
+
+
+def blocked(name, workers):
+    names = ", ".join(worker["name"] + (" (paused)" if worker["paused"] else "") for worker in workers)
+    return {"ok": False, "blocked": True, "workers": workers, "disk": "unchanged",
+            "error": f'Job "{name}" is used by {names}. Move or delete those workers first; nothing was deleted.'}
+
+
+def check(name):
+    path = job_path(name)
+    if not path.exists():
+        raise ValueError(f'Job "{name}" no longer exists.')
+    workers = references(name)
+    return blocked(name, workers) if workers else {"ok": True, "name": name, "workers": []}
+
+
+def put_back(detached, path):
+    try:
+        os.link(detached, path, follow_symlinks=False)
+    except FileExistsError:
+        return "unrecovered", f"Recovery failed: a new job file appeared at {path}; it was kept and the deleted definition is retained at {detached}."
+    except OSError as error:
+        return "unrecovered", f"Recovery failed: could not restore {path}: {error}. The deleted definition is retained at {detached}."
+    try:
+        detached.unlink()
+    except OSError as error:
+        return "restored", f"The job was restored, but its hidden copy {detached} could not be removed: {error}"
+    return "restored", ""
+
+
+def late_references(name):
+    try:
+        return references(name), ""
+    except ValueError as error:
+        return [], f"Could not tell which workers use it now: {error}"
+
+
+def delete(name):
+    try:
+        status = check(name)
+    except ValueError as error:
+        raise ValueError(f"{error} Nothing was deleted.") from error
+    if not status["ok"]:
+        return status
+    path = job_path(name)
+    fd, temporary = tempfile.mkstemp(prefix=".delete-job-", dir=path.parent)
+    os.close(fd)
+    detached = Path(temporary)
+    try:
+        os.replace(path, detached)
+    except OSError:
+        detached.unlink()
+        raise
+    try:
+        workers = references(name)
+    except ValueError as error:
+        disk, note = put_back(detached, path)
+        return {"ok": False, "error": "\n".join(filter(None, [str(error) if disk != "restored" else f"{error} Nothing was deleted.", note])),
+                "disk": "unchanged" if disk == "restored" else disk}
+    if workers:
+        disk, note = put_back(detached, path)
+        return blocked(name, workers) | ({"error": note, "disk": disk} if disk != "restored" else {})
+    failure = reload()
+    if not failure:
+        result = {"ok": True, "name": name, "disk": "deleted", "runtime": "reloaded"}
+        try:
+            detached.unlink()
+        except OSError as error:
+            result["warning"] = f"Could not remove the hidden copy {detached}: {error}"
+        return result
+    disk, note = put_back(detached, path)
+    second_failure = reload()
+    workers, scan_error = late_references(name)
+    result = {
+        "ok": False,
+        "error": "\n".join(filter(None, [
+            f"Reload failed: {failure}",
+            note if disk != "restored" else f'Job "{name}" was restored; unrelated files were not changed.',
+            note if disk == "restored" else "",
+            f"Recovery reload failed: {second_failure}. Runtime state is uncertain." if second_failure else "Recovery reload succeeded; runtime matches current disk settings.",
+            scan_error,
+        ])),
+        "disk": disk,
+        "runtime": "uncertain" if second_failure else "reloaded",
+    }
+    return result | ({"blocked": True, "workers": workers} if workers else {})
+
+
 def main():
     signal.signal(signal.SIGIO, signal.SIG_IGN)
     try:
         if sys.argv[1:] == ["options"]:
             result = options()
+        elif len(sys.argv) == 3 and sys.argv[1] == "check":
+            result = check(sys.argv[2])
+        elif len(sys.argv) == 3 and sys.argv[1] == "delete":
+            result = delete(sys.argv[2])
         elif len(sys.argv) == 3 and sys.argv[1] == "show":
             result = show(sys.argv[2])
         elif len(sys.argv) == 3 and sys.argv[1] in ("create", "update"):
             draft = json.load(sys.stdin) if sys.argv[2] == "-" else json.loads(sys.argv[2])
             result = (create if sys.argv[1] == "create" else update)(draft)
         else:
-            raise ValueError("Usage: mei-job options | mei-job show <name> | mei-job create|update '<JSON draft>' | mei-job create|update - < draft.json")
+            raise ValueError("Usage: mei-job options | mei-job show <name> | mei-job create|update '<JSON draft>' | mei-job create|update - < draft.json | mei-job check <job> | mei-job delete <job>")
     except OSError as error:
         result = {"ok": False, "error": f"{error}. Nothing was changed on disk.", "disk": "unchanged"}
     except (ValueError, KeyError, tomllib.TOMLDecodeError, subprocess.TimeoutExpired) as error:
