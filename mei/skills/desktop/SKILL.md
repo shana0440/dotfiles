@@ -69,6 +69,10 @@ edits before removing it; this hidden copy is excluded from mei's job list. When
 was not reloaded: merge them, then run `mei reload`. A reported `leftover` is the replaced copy;
 `note` says why it was kept. If it could not be checked or another program had it open,
 compare it with the job file before deleting it; otherwise it is a hidden duplicate you can delete.
+If the replaced file cannot be read or opened at all during `update`, the save is not published:
+the file is put back, a readable one is reported as `conflict`, and an unreadable one is an error with
+`runtime` `not-reloaded`. The same failure while undoing a save after a failed reload reports
+`disk` `external-or-unrecovered` and still reloads again.
 
 ### Create a worker
 

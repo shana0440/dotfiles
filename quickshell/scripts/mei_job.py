@@ -131,6 +131,12 @@ class Kept:
 
 
 @dataclass
+class Unverified:
+    path: str
+    problem: str
+
+
+@dataclass
 class Discarded:
     pass
 
@@ -149,6 +155,7 @@ class Published:
 class Refused:
     current: bytes | None
     kept: str | None
+    unverified: str | None = None
 
 
 @dataclass
@@ -217,14 +224,17 @@ def discard_unless_changed_or_open(path, expected, identity=None):
     except FileNotFoundError:
         return Differs(None)
     except OSError as error:
-        return Kept(str(path), unchecked(error))
+        return Unverified(str(path), str(error))
     try:
         leased = take_write_lease(fd)
         try:
             stat = os.fstat(fd)
             current = read_descriptor(fd)
-            if current != expected or (identity is not None and (stat.st_dev, stat.st_ino) != identity):
-                return Differs(current)
+        except OSError as error:
+            return Unverified(str(path), str(error))
+        if current != expected or (identity is not None and (stat.st_dev, stat.st_ino) != identity):
+            return Differs(current)
+        try:
             if not leased or not still_leased(fd):
                 return Kept(str(path), STILL_OPEN)
         except OSError as error:
@@ -259,16 +269,20 @@ def replace_if_unchanged(path, content, mode, expected, prefix):
         case Kept() as kept:
             return Published(leftover=kept)
         case Differs(current):
-            pass
+            unverified = None
+        case Unverified(_, problem):
+            current, unverified = None, problem
     try:
         exchange(staged, path)
     except OSError as error:
         return Stranded(current, kept=str(staged), problem=str(error))
+    if unverified:
+        current = read_or_none(path)
     match discard_unless_changed_or_open(staged, content):
         case Discarded():
-            return Refused(current, kept=None)
+            return Refused(current, None, unverified)
         case _:
-            return Refused(current, kept=str(staged))
+            return Refused(current, str(staged), unverified)
 
 
 def remove_created(path, identity, content):
@@ -307,7 +321,10 @@ def restore_previous(path, content, previous):
     match outcome:
         case Published(leftover):
             return "", leftover and leftover.path
-        case Refused(_, kept):
+        case Refused(_, kept, unverified):
+            if unverified:
+                return (f"The replaced job file could not be checked ({unverified}), so it was put back as it was; "
+                        "it may still hold the draft rather than the previous settings."), kept
             return "This job's file was changed externally; left that version in place.", kept
         case Stranded(_, kept, problem):
             live = live_version(path, old)
@@ -455,8 +472,20 @@ def update(draft):
     except OSError as error:
         return {"ok": False, "error": f"Could not write the job file: {error}. Nothing was saved; your draft is retained.", "disk": "unchanged"}
     match outcome:
-        case Refused(current, kept):
+        case Refused(None, kept, unverified) if unverified:
+            return {
+                "ok": False,
+                "error": (f'Job "{name}" could not be checked while saving ({unverified}), so the file on disk was put back '
+                          "as it was and your draft was not saved. mei was not reloaded; your draft is retained."
+                          + (f"\nYour draft copy was kept at {kept}." if kept else "")),
+                "disk": "unchanged",
+                "recoveryArtifact": kept,
+                "runtime": "not-reloaded",
+            }
+        case Refused(current, kept, unverified):
             result = conflict(name, current)
+            if unverified:
+                result["error"] += f"\nThe replaced file could not be checked ({unverified}), so it was put back."
             if kept:
                 result["error"] += f"\nAnother edit raced this check; it was kept at {kept}."
             return result
