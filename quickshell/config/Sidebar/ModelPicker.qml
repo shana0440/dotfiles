@@ -16,7 +16,6 @@ Item {
 
     function close() { popup.close() }
     function reset() { search = "" }
-    function focusInput() { input.forceActiveFocus() }
     function choose(value) {
         text = value
         popup.close()
@@ -63,7 +62,6 @@ Item {
         width: 34
         height: parent.height
         Accessible.name: "Show model suggestions"
-        // Pointer presses must not steal focus: the input closes the list on focus loss, which would reopen it on click.
         focusPolicy: Qt.TabFocus
         contentItem: Text { text: "⌄"; color: Theme.Colors.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
         background: Rectangle { color: "transparent"; radius: 6; border.color: parent.activeFocus ? Theme.Colors.info : "transparent" }
