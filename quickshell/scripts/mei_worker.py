@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -8,6 +9,9 @@ import tomllib
 from pathlib import Path
 
 from mei_job import home, legal_columns, options as job_options, reload, unchanged
+
+
+INHERITABLE = {"model": "model", "takesFrom": "takes_from", "requiresTags": "requires_tags"}
 
 
 def jobs():
@@ -25,11 +29,29 @@ def jobs():
     return listed
 
 
+def version(content):
+    return hashlib.sha256(content).hexdigest()
+
+
+def as_draft(name, content):
+    try:
+        settings = tomllib.loads(content.decode())
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return {"name": name}
+    return {
+        "name": name,
+        "job": settings.get("job", ""),
+        "paused": settings.get("paused", False),
+        "instructions": settings.get("instructions", ""),
+        **{key: settings.get(field) for key, field in INHERITABLE.items()},
+    }
+
+
 def changed_inheritance(draft, reviewed):
     if reviewed is None:
         return None
     current = jobs()[draft["job"]]
-    changed = [key for key in ("model", "takesFrom", "requiresTags") if draft.get(key) is None and reviewed.get(key) != current[key]]
+    changed = [key for key in INHERITABLE if draft.get(key) is None and reviewed.get(key) != current[key]]
     return current if changed else None
 
 
@@ -105,6 +127,55 @@ def publish(path, content):
     return (stat.st_dev, stat.st_ino), ""
 
 
+def detach(path, prefix):
+    fd, temporary = tempfile.mkstemp(prefix=prefix, dir=path.parent)
+    os.close(fd)
+    detached = Path(temporary)
+    try:
+        os.replace(path, detached)
+    except BaseException:
+        detached.unlink()
+        raise
+    return detached
+
+
+class Superseded(Exception):
+    def __init__(self, previous):
+        super().__init__(f"Another version appeared while overwriting. The version it replaced is kept at {previous}; inspect it before removing it.")
+        self.previous = str(previous)
+
+
+def replace(path, content, confirmed):
+    previous = detach(path, ".replaced-worker-")
+    if version(previous.read_bytes()) != confirmed:
+        try:
+            os.link(previous, path)
+        except FileExistsError:
+            raise Superseded(previous)
+        previous.unlink()
+        raise FileExistsError(path)
+    try:
+        identity, cleanup_error = publish(path, content)
+    except FileExistsError:
+        raise Superseded(previous)
+    except BaseException:
+        os.link(previous, path)
+        previous.unlink()
+        raise
+    return identity, previous, cleanup_error
+
+
+def restore(path, previous):
+    try:
+        os.link(previous, path)
+    except FileExistsError:
+        return f"A newer version appeared; the version you overwrote is kept at {previous}."
+    except OSError as error:
+        return f"Could not restore the version you overwrote from {previous}: {error}"
+    previous.unlink()
+    return ""
+
+
 def rollback(path, identity, content):
     detached = None
     try:
@@ -131,6 +202,21 @@ def rollback(path, identity, content):
         return str(error), str(detached) if detached and detached.exists() else None
 
 
+def conflict(path, name):
+    try:
+        current = path.read_bytes()
+    except FileNotFoundError:
+        return {"ok": False, "conflict": "worker", "version": None, "current": None, "error": f'Worker "{name}" was removed while saving. Save again to create it.', "disk": "unchanged"}
+    return {
+        "ok": False,
+        "conflict": "worker",
+        "version": version(current),
+        "current": as_draft(name, current),
+        "error": f'Worker "{name}" was created elsewhere after you opened this form. Overwrite it with your draft, or discard your draft and load its current settings.',
+        "disk": "unchanged",
+    }
+
+
 def create(request):
     name, content = encode_worker(request)
     current_job = changed_inheritance(request, request.get("reviewedJob"))
@@ -146,19 +232,31 @@ def create(request):
     directory = home() / "workers"
     directory.mkdir(exist_ok=True)
     path = directory / f"{name}.toml"
+    confirmed = request.get("overwrite")
+    previous = None
     try:
-        identity, cleanup_error = publish(path, content)
-    except FileExistsError:
-        return {"ok": False, "error": f'Worker "{name}" already exists. Choose another name; nothing was overwritten.', "disk": "unchanged"}
+        if confirmed:
+            identity, previous, cleanup_error = replace(path, content, confirmed)
+        else:
+            identity, cleanup_error = publish(path, content)
+    except Superseded as superseded:
+        return {**conflict(path, name), "error": str(superseded), "recoveryArtifact": superseded.previous}
+    except (FileExistsError, FileNotFoundError):
+        return conflict(path, name)
     failure = cleanup_error or reload()
     if not failure:
-        return {"ok": True, "name": name, "disk": "created", "runtime": "reloaded"}
+        if previous:
+            previous.unlink()
+        return {"ok": True, "name": name, "disk": "overwritten" if previous else "created", "runtime": "reloaded"}
     recovery, artifact = rollback(path, identity, content)
+    if previous:
+        recovery = f"{recovery} The version you overwrote is kept at {previous}." if recovery else restore(path, previous)
     second_failure = reload()
+    undone = "The version you overwrote was restored" if previous else "This worker's file was removed"
     return {
         "ok": False,
         "error": f"Save/reload failed: {failure}\n" +
-                 (f"Recovery failed: {recovery}\n" if recovery else "This worker's file was removed; unrelated files were not changed.\n") +
+                 (f"Recovery failed: {recovery}\n" if recovery else f"{undone}; unrelated files were not changed.\n") +
                  (f"Recovery copy retained at {artifact}; inspect it for concurrent edits before removing it.\n" if artifact else "") +
                  (f"Recovery reload failed: {second_failure}. Runtime state is uncertain." if second_failure else "Recovery reload succeeded; runtime matches current disk settings."),
         "disk": "external-or-unrecovered" if recovery else "restored",

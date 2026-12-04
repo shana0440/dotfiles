@@ -60,6 +60,8 @@ Scope {
         function cancelWorker(): void { teamView.cancelWorker() }
         function discardWorker(): void { teamView.discardWorker() }
         function continueWorker(): void { teamView.continueWorker() }
+        function overwriteWorker(): void { teamView.overwriteWorker() }
+        function discardWorkerConflict(): void { teamView.discardWorkerConflict() }
         function state(): string {
             const team = Services.MeiTeam
             return JSON.stringify({

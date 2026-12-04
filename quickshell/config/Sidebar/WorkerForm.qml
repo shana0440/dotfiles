@@ -14,6 +14,9 @@ Item {
     property bool closeAfterDiscard: false
     property string error: ""
     property var outcome: null
+    property var conflict: null
+    property var savedDraft: emptyDraft
+    property string loadedFrom: ""
     property var request: null
     readonly property bool busy: saveProcess.running
     readonly property bool loadingChoices: optionsProcess.running
@@ -35,7 +38,7 @@ Item {
         instructionsLength: draft.instructions.length,
         instructionsTruncated: draft.instructions.length > 512
     })
-    readonly property bool dirty: tagPicker.pending !== "" || JSON.stringify(draft) !== JSON.stringify(emptyDraft)
+    readonly property bool dirty: tagPicker.pending !== "" || JSON.stringify(draft) !== JSON.stringify(savedDraft)
     signal finished(bool closeSidebar)
     signal saved(string name)
     onErrorChanged: if (error) Qt.callLater(scrollToEnd)
@@ -48,6 +51,9 @@ Item {
     function start() {
         choices = noChoices
         setDraft({})
+        savedDraft = emptyDraft
+        loadedFrom = ""
+        conflict = null
         confirmDiscard = false
         error = ""
         outcome = null
@@ -108,6 +114,7 @@ Item {
         if (busy || !confirmDiscard) return
         const closeSidebar = closeAfterDiscard
         setDraft({})
+        conflict = null
         confirmDiscard = false
         error = ""
         outcome = null
@@ -115,20 +122,45 @@ Item {
     }
 
     function save() {
-        if (busy || loadingChoices || confirmDiscard) return
-        modelField.close()
-        if (overrideTags.checked) tagPicker.commit()
+        if (busy || loadingChoices || confirmDiscard || conflict) return
+        if (duplicateName) {
+            error = "A worker named “" + nameField.text + "” already exists. Choose another name; nothing was saved."
+            return
+        }
+        submit(null)
+    }
+
+    function overwrite() {
+        if (busy || confirmDiscard || !conflict) return
+        submit(conflict.version)
+    }
+
+    function discardConflict() {
+        if (busy || confirmDiscard || !conflict) return
+        const current = conflict.current ?? { name: conflict.name }
+        conflict = null
         error = ""
         outcome = null
-        request = Object.assign({}, draft, { reviewedJob: inherited })
-        saveProcess.stdinEnabled = true
-        saveLaunch.restart()
-        saveProcess.running = true
+        choices = Object.assign({}, choices, { workers: choices.workers.concat([current.name]) })
+        setDraft(current)
+        savedDraft = JSON.parse(JSON.stringify(draft))
+        loadedFrom = current.name
     }
 
     function withJob(name, settings) {
         choices = Object.assign({}, choices, { jobs: Object.assign({}, choices.jobs, { [name]: settings }) })
         jobField.currentIndex = jobField.find(requestedJob)
+    }
+
+    function submit(version) {
+        modelField.close()
+        if (overrideTags.checked) tagPicker.commit()
+        error = ""
+        outcome = null
+        request = Object.assign({}, draft, { reviewedJob: inherited, overwrite: version })
+        saveProcess.stdinEnabled = true
+        saveLaunch.restart()
+        saveProcess.running = true
     }
 
     Timer {
@@ -180,6 +212,7 @@ Item {
                 const result = JSON.parse(saveOutput.text)
                 root.outcome = result
                 if (result.conflict === "job") root.withJob(result.job, result.current)
+                if (result.conflict === "worker") root.conflict = { name: root.request.name, version: result.version, current: result.current }
                 if (exitCode !== 0 || !result.ok) {
                     root.error = result.error || saveErrors.text || "Save failed. Check disk and runtime state before retrying."
                     return
@@ -214,8 +247,16 @@ Item {
             Caption { text: "Create worker"; font.pixelSize: 16 }
             Caption { text: "Name is fixed after creation."; color: Theme.Colors.muted }
             Caption { text: "Name" }
-            Field { id: nameField; Accessible.name: "Worker name"; width: parent.width; placeholderText: "e.g. ada"; selectByMouse: true }
-            Caption { visible: root.duplicateName; text: "A worker named “" + nameField.text + "” already exists. Choose another name."; color: Theme.Colors.warning }
+            Field {
+                id: nameField
+                Accessible.name: "Worker name"
+                width: parent.width
+                placeholderText: "e.g. ada"
+                selectByMouse: true
+                onTextChanged: if (root.conflict && text !== root.conflict.name) root.conflict = null
+            }
+            Caption { visible: root.loadedFrom !== "" && nameField.text === root.loadedFrom; text: "Showing the current settings of worker “" + root.loadedFrom + "”. Enter a new name to create another worker, or Cancel."; color: Theme.Colors.warning }
+            Caption { visible: root.duplicateName && nameField.text !== root.loadedFrom; text: "A worker named “" + nameField.text + "” already exists. Choose another name."; color: Theme.Colors.warning }
             Caption { text: "Job" }
             ComboBox {
                 id: jobField
@@ -299,7 +340,13 @@ Item {
                 }
             }
             Row {
-                visible: !root.confirmDiscard
+                visible: root.conflict !== null && !root.confirmDiscard
+                spacing: 8
+                ActionButton { text: "Overwrite"; onClicked: root.overwrite() }
+                ActionButton { text: "Discard"; onClicked: root.discardConflict() }
+            }
+            Row {
+                visible: root.conflict === null && !root.confirmDiscard
                 spacing: 8
                 ActionButton { text: "Save worker"; enabled: !root.loadingChoices; onClicked: root.save() }
                 ActionButton { text: "Cancel"; onClicked: root.requestLeave(false) }

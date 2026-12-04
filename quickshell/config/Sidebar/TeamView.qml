@@ -11,7 +11,7 @@ Item {
     property bool creatingWorker: false
     property string notice: ""
     readonly property var formState: ({ creating: creating, dirty: form.dirty, busy: form.busy, confirmDiscard: form.confirmDiscard, error: form.error, draft: form.draftPreview, modelSuggestionsOpen: form.modelSuggestionsOpen, choices: form.choices, outcome: form.outcome })
-    readonly property var workerFormState: ({ creating: creatingWorker, dirty: workerForm.dirty, busy: workerForm.busy, loadingChoices: workerForm.loadingChoices, confirmDiscard: workerForm.confirmDiscard, duplicateName: workerForm.duplicateName, error: workerForm.error, draft: workerForm.draftPreview, inherited: workerForm.inherited, modelSuggestionsOpen: workerForm.modelSuggestionsOpen, choices: workerForm.choices, outcome: workerForm.outcome })
+    readonly property var workerFormState: ({ creating: creatingWorker, dirty: workerForm.dirty, busy: workerForm.busy, loadingChoices: workerForm.loadingChoices, confirmDiscard: workerForm.confirmDiscard, duplicateName: workerForm.duplicateName, conflict: workerForm.conflict, loadedFrom: workerForm.loadedFrom, error: workerForm.error, draft: workerForm.draftPreview, inherited: workerForm.inherited, modelSuggestionsOpen: workerForm.modelSuggestionsOpen, choices: workerForm.choices, outcome: workerForm.outcome })
     signal closeRequested()
 
     function createWorker() {
@@ -26,6 +26,8 @@ Item {
     function cancelWorker() { if (creatingWorker) workerForm.requestLeave(false) }
     function discardWorker() { if (creatingWorker) workerForm.discard() }
     function continueWorker() { workerForm.confirmDiscard = false }
+    function overwriteWorker() { if (creatingWorker) workerForm.overwrite() }
+    function discardWorkerConflict() { if (creatingWorker) workerForm.discardConflict() }
 
     function createJob() {
         if (creating || creatingWorker) return
@@ -66,7 +68,7 @@ Item {
         }
         onSaved: name => {
             root.creatingWorker = false
-            root.notice = "Created worker “" + name + "”" + (workerForm.draft.paused ? ", paused until you enable it" : "") + ". mei reloaded."
+            root.notice = (workerForm.outcome.disk === "overwritten" ? "Overwrote" : "Created") + " worker “" + name + "”" + (workerForm.draft.paused ? ", paused until you enable it" : "") + ". mei reloaded."
             root.team.refresh()
         }
     }
