@@ -47,6 +47,9 @@ Scope {
         function toggle(): void { root.toggle() }
         function refresh(): void { Services.MeiTeam.refresh() }
         function createJob(): void { root.open(); teamView.createJob() }
+        function editJob(name: string): void { root.open(); teamView.editJob(name) }
+        function overwriteJob(): void { teamView.overwrite() }
+        function discardJobConflict(): void { teamView.discardConflict() }
         function jobDraft(json: string): void { teamView.setDraft(JSON.parse(json)) }
         function jobInstructions(offset: int, limit: int): string { return JSON.stringify(teamView.readInstructions(offset, limit)) }
         function saveJob(): void { teamView.save() }
@@ -76,6 +79,7 @@ Scope {
                 loading: team.loading,
                 checkedAt: team.loaded ? team.checkedAt.toISOString() : null,
                 error: team.error,
+                notice: teamView.notice,
                 workers: team.workers,
                 jobs: team.jobs,
                 jobForm: teamView.formState,

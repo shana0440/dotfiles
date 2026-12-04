@@ -16,6 +16,7 @@ Item {
 
     function close() { popup.close() }
     function reset() { search = "" }
+    function focusInput() { input.forceActiveFocus() }
     function choose(value) {
         text = value
         popup.close()
