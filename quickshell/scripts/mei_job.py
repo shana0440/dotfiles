@@ -240,7 +240,7 @@ def delete(name):
         workers = references(name)
     except ValueError as error:
         disk, note = put_back(detached, path)
-        return {"ok": False, "error": "\n".join(filter(None, [error if disk != "restored" else f"{error} Nothing was deleted.", note])),
+        return {"ok": False, "error": "\n".join(filter(None, [str(error) if disk != "restored" else f"{error} Nothing was deleted.", note])),
                 "disk": "unchanged" if disk == "restored" else disk}
     if workers:
         disk, note = put_back(detached, path)
