@@ -15,7 +15,7 @@ Item {
     property string error: ""
     property var outcome: null
     property string editing: ""
-    property string revision: ""
+    property var revision: ""
     property var loaded: null
     property var affectedWorkers: []
     property bool normalizes: false
@@ -34,6 +34,7 @@ Item {
     readonly property var emptyDraft: ({ name: "", model: "", takesFrom: [], requiresTags: [], instructions: "" })
     signal finished(bool closeSidebar)
     signal saved(string name, string note)
+    signal gone(string name)
     onErrorChanged: if (error) Qt.callLater(scrollToEnd)
 
     function scrollToEnd() { scroller.contentY = Math.max(0, scroller.contentHeight - scroller.height) }
@@ -194,6 +195,14 @@ Item {
         onExited: exitCode => {
             try {
                 const result = JSON.parse(showOutput.text)
+                if (result.missing && root.conflict) {
+                    root.loaded = null
+                    root.conflict = false
+                    root.error = ""
+                    root.outcome = null
+                    root.gone(root.editing)
+                    return
+                }
                 if (exitCode !== 0 || !result.ok) throw new Error(result.error || showErrors.text)
                 if (root.conflict) {
                     root.error = ""

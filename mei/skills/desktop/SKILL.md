@@ -51,19 +51,24 @@ file changed on disk since the form loaded it, `jobForm.conflict` is true: call
 `overwriteJob` to save the draft over it, or `discardJobConflict` to drop the
 draft and load the current settings. If that load fails, the draft, the conflict
 and the unsaved-changes prompt stay; fix the file and discard again, or overwrite.
+A job deleted on disk is also a conflict: `overwriteJob` recreates it unless
+another file appeared there meanwhile, and `discardJobConflict` closes the form
+and says so in `state`'s `notice`.
 
 For direct configuration automation, run `mei-job options`, `mei-job show <name>`
 (settings as a draft, its `revision`, the `workers` using it, and any `problem`), or `mei-job
 create '<JSON>'` with the same draft, or `mei-job create - < draft.json` for large
 drafts. `mei-job update` takes the same draft plus the `revision` it was loaded
 from; a changed file returns `conflict` and `currentRevision`, which you pass as
-`revision` to overwrite. All honor `MEI_HOME`; create and update return JSON
+`revision` to overwrite. A deleted file has `currentRevision` `null`; passing `null`
+recreates the job only if it is still absent (`disk: recreated`). `show` of a missing
+job returns `missing: true`. All honor `MEI_HOME`; create and update return JSON
 describing disk/runtime state and reload recovery. Inspect a reported `recoveryArtifact` for concurrent
 edits before removing it; this hidden copy is excluded from mei's job list. When `disk` is
 `draft-saved-external-kept`, the draft is on disk, the external version is that artifact and mei
 was not reloaded: merge them, then run `mei reload`. A reported `leftover` is the replaced copy;
-`note` says why it was kept. If another program had it open, check it for that program's
-writes before deleting it; otherwise it is a hidden duplicate you can delete.
+`note` says why it was kept. If it could not be checked or another program had it open,
+compare it with the job file before deleting it; otherwise it is a hidden duplicate you can delete.
 
 ### Create a worker
 

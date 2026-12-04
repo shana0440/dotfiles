@@ -57,7 +57,12 @@ Item {
             if (closeSidebar) root.closeRequested()
         }
         onSaved: (name, note) => {
-            root.notice = (form.editing ? "Updated" : "Created") + " job “" + name + "”. mei reloaded." + (note ? " " + note : "")
+            root.notice = (form.outcome.disk === "recreated" ? "Recreated" : form.editing ? "Updated" : "Created") + " job “" + name + "”. mei reloaded." + (note ? " " + note : "")
+            root.formOpen = false
+            root.team.refresh()
+        }
+        onGone: name => {
+            root.notice = "Job “" + name + "” was deleted outside the sidebar; discarded your draft."
             root.formOpen = false
             root.team.refresh()
         }

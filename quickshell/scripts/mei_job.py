@@ -320,21 +320,26 @@ def leftover_note(leftover):
     return f"Kept the replaced copy at {leftover.path}: {leftover.reason}." if leftover else ""
 
 
+def publish_new(path, content):
+    temporary, identity = write_hidden(path.parent, ".create-job-", content)
+    try:
+        os.link(temporary, path)
+    except BaseException:
+        remove_or_keep(temporary)
+        raise
+    return identity, remove_or_keep(temporary)
+
+
 def create(draft):
     name, content = encode_job(draft)
     directory = home() / "jobs"
     directory.mkdir(exist_ok=True)
     path = directory / f"{name}.toml"
-    temporary, identity = write_hidden(directory, ".create-job-", content)
     try:
-        os.link(temporary, path)
+        identity, leftover = publish_new(path, content)
     except FileExistsError:
-        remove_or_keep(temporary)
         return {"ok": False, "error": f'Job "{name}" already exists. Choose another name; nothing was overwritten.', "disk": "unchanged"}
-    except BaseException:
-        remove_or_keep(temporary)
-        raise
-    return reload_or_recover({"name": name, "disk": "created"}, remove_or_keep(temporary),
+    return reload_or_recover({"name": name, "disk": "created"}, leftover,
                              lambda: remove_created(path, identity, content), None)
 
 
@@ -390,7 +395,7 @@ def show(name):
     try:
         content = path.read_bytes()
     except FileNotFoundError:
-        raise ValueError(f'Job "{name}" does not exist.')
+        return {"ok": False, "missing": True, "error": f'Job "{name}" does not exist.'}
     draft = decode_job(name, content)
     try:
         _, encoded = encode_job(draft)
@@ -408,36 +413,45 @@ def show(name):
 
 
 def conflict(name, content):
+    if content is None:
+        error = f'Job "{name}" was deleted outside this form after you opened it. Overwrite recreates it from your draft; Discard drops your draft.'
+    else:
+        error = f'Job "{name}" was changed outside this form after you opened it. Overwrite saves your draft over it; Discard loads the current settings.'
     return {
         "ok": False,
         "conflict": True,
         "currentRevision": None if content is None else revision(content),
-        "error": f'Job "{name}" was changed outside this form after you opened it. Overwrite saves your draft over it; Discard loads the current settings.',
+        "error": error,
         "disk": "unchanged",
     }
 
 
-def missing(name):
-    return {"ok": False, "error": f'Job "{name}" no longer exists. Nothing was saved; your draft is retained.', "disk": "unchanged"}
+def recreate(name, path, content):
+    try:
+        identity, leftover = publish_new(path, content)
+    except FileExistsError:
+        return conflict(name, read_or_none(path))
+    return reload_or_recover({"name": name, "disk": "recreated", "revision": revision(content)}, leftover,
+                             lambda: remove_created(path, identity, content), None)
 
 
 def update(draft):
     name, content = encode_job(draft)
-    loaded = draft.get("revision")
-    if not isinstance(loaded, str):
+    loaded = draft.get("revision", "")
+    if not (loaded is None or isinstance(loaded, str) and loaded):
         raise ValueError("Missing the revision this draft was loaded from. Reopen the job.")
     path = home() / "jobs" / f"{name}.toml"
     try:
         previous = path.read_bytes()
         mode = path.stat().st_mode & 0o7777
     except FileNotFoundError:
-        return missing(name)
-    if revision(previous) != loaded:
+        return conflict(name, None) if loaded is not None else recreate(name, path, content)
+    if loaded is None or revision(previous) != loaded:
         return conflict(name, previous)
     try:
         outcome = replace_if_unchanged(path, content, mode, previous, ".edit-job-")
     except FileNotFoundError:
-        return missing(name)
+        return conflict(name, None)
     except OSError as error:
         return {"ok": False, "error": f"Could not write the job file: {error}. Nothing was saved; your draft is retained.", "disk": "unchanged"}
     match outcome:

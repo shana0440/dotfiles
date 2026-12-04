@@ -79,6 +79,7 @@ Scope {
                 loading: team.loading,
                 checkedAt: team.loaded ? team.checkedAt.toISOString() : null,
                 error: team.error,
+                notice: teamView.notice,
                 workers: team.workers,
                 jobs: team.jobs,
                 jobForm: teamView.formState,
