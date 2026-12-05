@@ -31,6 +31,7 @@
   };
 
   home.packages = [
+    pkgs.playerctl
     (pkgs.writeShellApplication {
       name = "hypr-toggle-kana";
       runtimeInputs = [ pkgs.systemd ];
