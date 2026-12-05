@@ -38,6 +38,22 @@ Singleton {
         }
     }
 
+    IpcHandler {
+        target: "media"
+        function next(): void { if (root.player?.canGoNext) root.player.next() }
+        function previous(): void { if (root.player?.canGoPrevious) root.player.previous() }
+        function playPause(): void { if (root.player?.canTogglePlaying) root.player.togglePlaying() }
+        function stop(): void { if (root.player?.canControl) root.player.stop() }
+        function state(): string {
+            return JSON.stringify({
+                player: root.player?.identity ?? null,
+                title: root.title,
+                artist: root.artist,
+                playing: root.player?.isPlaying ?? false
+            })
+        }
+    }
+
     Timer {
         id: playbackMonitorRetry
         interval: 2000

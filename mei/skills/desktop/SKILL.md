@@ -12,7 +12,7 @@ description: Control the user's Linux desktop (Hyprland and the Quickshell deskt
   `dashboard`, `overview`, `wallpaper`, `wallpaperShuffle`, `theme`, `notifications`, `pomodoro`,
   `capture`, `screenshotEditor`, `lock`, `dock` (open apps; `activate <appId>`
   focuses or cycles one), `status` (background tray apps, sound view, and
-  `showPomodoro` / `hidePomodoro` for timer controls), `sound`
+  `showPomodoro` / `hidePomodoro` for timer controls), `media` (the player shown in Now playing), `sound`
   (output, input and app volume, audio devices), `windowSwitcher` (the
   Super+Tab window list), `pet` (the cat hopping along the bottom of the screen; `poke` toggles the
   phone, `jump left|right` or `goTo <x>` moves it, `show` and `hide` it), `usage` (the dashboard's
@@ -44,7 +44,8 @@ description: Control the user's Linux desktop (Hyprland and the Quickshell deskt
 | Agent usage limits | `agent-usage` |
 | Connect an MCP client to mei | Use `mei-mcp` as its stdio server command; Pi-Bolt connects automatically. Check the daemon with `systemctl --user status mei` and the connection with `pi-bolt mcp list`. |
 | Play music | Run `sonora`; use `sonora --help` for command-line options |
-| Control media playback | `playerctl status`, `play-pause`, `next`, `previous`, or `stop`; use `playerctl -l` to list players and `playerctl --player=<name> <command>` to select one |
+| Control Now playing (also used by the keyboard media keys) | `quickshell ipc call media state`, `playPause`, `next`, `previous`, or `stop` |
+| Control a specific media app | Use `playerctl -l` to list players and `playerctl --player=<name> <command>`; run `playerctl --help` for commands |
 | Manage BitTorrent downloads | Start `qbittorrent` (Nightseed); keep it running for transfers and CLI access. Run `torrent list`, `status`, `info <hash>`, or `files <hash>` for JSON; `torrent add <magnet-or-torrent-path> [--path <directory>]`, `pause <hash>`, `resume <hash>`, or `remove <hash> [--delete-data]` to control it. The authenticated API listens on `127.0.0.1:8087`; credentials live in `$XDG_CONFIG_HOME/qBittorrent/agent.json` (default `~/.config`). Restart qBittorrent after applying configuration changes. |
 | Manage the local Jellyfin server | Open [Jellyfin](http://localhost:8096) for setup and media libraries; run `systemctl status jellyfin` to check the service |
 | Apps started in the tray at login | `app-autostart list`; start one again with `app-autostart start <name>`. Windows they open in the first 2 minutes after login go to the `special:magic` scratchpad (Alt+S) |
