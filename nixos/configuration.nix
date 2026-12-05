@@ -22,6 +22,7 @@ in
   services.nas.enable = true;
 
   hardware.cpu.intel.updateMicrocode = true;
+  hardware.keyboard.zsa.enable = true;
 
   networking.hostName = "kwguo-nixos";
   networking.nameservers = [ "1.1.1.1" "8.8.8.8" ];
