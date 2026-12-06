@@ -449,7 +449,8 @@ for workspace = 1, 10 do
     hl.bind("ALT + SHIFT + " .. digitKey, hl.dsp.window.move({ workspace = workspace }))
 end
 
-hl.bind("ALT + SHIFT + N", hl.dsp.focus({ workspace = "empty" }))
+hl.bind("ALT + N", hl.dsp.focus({ workspace = "empty" }))
+hl.bind("ALT + SHIFT + N", hl.dsp.window.move({ workspace = "empty" }))
 
 local function focusAdjacentWorkspaceWithoutWrapping(direction)
     local current = hl.get_active_workspace()
