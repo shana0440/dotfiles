@@ -62,15 +62,6 @@
 
   homeManager = { inputs, lib, pkgs, zen-browser, ... }:
     let
-      ankiPkgs = if lib.versionAtLeast pkgs.anki.version "26.09.4" then pkgs
-        else inputs.nixpkgs-anki.legacyPackages.${pkgs.stdenv.hostPlatform.system};
-      ankiConnect = ankiPkgs.ankiAddons.anki-connect.withConfig {
-        config = {
-          webBindAddress = "127.0.0.1";
-          webBindPort = 8765;
-          webCorsOriginList = [ "http://localhost" ];
-        };
-      };
       applications = with pkgs; [
         brave
         discord
@@ -80,7 +71,6 @@
         remmina
         uxplay
         zen-browser.packages.${pkgs.stdenv.hostPlatform.system}.beta
-        ankiPkgs.anki
         inputs.sonora.packages.${pkgs.stdenv.hostPlatform.system}.default
       ] ++ lib.optionals (pkgs.stdenv.hostPlatform.system == "x86_64-linux") [
         inputs.self.packages.x86_64-linux.eagle
@@ -167,14 +157,12 @@
         '';
       };
     in {
+      imports = [ ./anki/anki.nix ];
+
       nixpkgs.config.allowUnfree = true;
 
       home.packages = builtins.filter supported applications
         ++ lib.optionals pkgs.stdenv.isLinux [ spotifyInTray appAutostart ];
-
-      xdg.dataFile."Anki2/addons21/anki-connect" = lib.mkIf (supported ankiPkgs.anki) {
-        source = "${ankiConnect}/share/anki/addons/anki-connect";
-      };
 
       warnings = map
         (pkg: "Skipping ${pkg.pname}: unavailable on ${pkgs.stdenv.hostPlatform.system}.")
