@@ -118,7 +118,6 @@
         telegram = "Telegram -startintray";
         signal = "signal-desktop --start-in-tray";
         eagle = "eagle --hidden";
-        spotify = "spotify-in-tray";
       };
 
       appAutostart = pkgs.writeShellApplication {
