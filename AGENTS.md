@@ -30,8 +30,6 @@ shell, Git, Neovim, and tmux setup on macOS and WSL.
   Linux desktop and record it for the user to review.
 - After changing the Quickshell UI, record the changed workflow in an isolated
   session (see `quickshell/AGENTS.md`) for the user to review.
-- Keep everything made for review or debugging in `.agents/`: scenario
-  scripts, recordings, screenshots, and logs.
 
 # Commit
 
