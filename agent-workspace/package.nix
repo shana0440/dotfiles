@@ -1,21 +1,19 @@
-{ pkgs }:
+{ pkgs, inputs }:
 
 let
   pkgsWithGlibc243 = import (builtins.fetchTarball {
     url = "https://github.com/NixOS/nixpkgs/archive/1c89083e451e891152365b799595cf7790a43325.tar.gz";
     sha256 = "0gnw7gkrh9axnknb67627mf9sbdd7sbgw3148g5lh1d8hiks4l33";
   }) { system = pkgs.stdenv.hostPlatform.system; };
-  releases = {
-    x86_64-linux = {
-      target = "x86_64-unknown-linux-gnu";
-      hash = "sha256-Zm0AO38Xr3/2h5hCzWjteCd5psqCBMiYUYVxhHDP9Js=";
-    };
-    aarch64-linux = {
-      target = "aarch64-unknown-linux-gnu";
-      hash = "sha256-iM1IehIGDLiJ6cwAEq76AyRnOXeFmCHycpqsvhzt3Mw=";
-    };
+  release = builtins.fromJSON (builtins.readFile inputs.agent-workspace-linux-release);
+  targets = {
+    x86_64-linux = "x86_64-unknown-linux-gnu";
+    aarch64-linux = "aarch64-unknown-linux-gnu";
   };
-  release = releases.${pkgs.stdenv.hostPlatform.system};
+  asset = pkgs.lib.findFirst
+    (asset: asset.name == "agent-workspace-linux-${targets.${pkgs.stdenv.hostPlatform.system}}")
+    (throw "agent-workspace-linux release has no asset for ${pkgs.stdenv.hostPlatform.system}")
+    release.assets;
   commands = with pkgs; [
     coreutils dbus imagemagick openbox xorg-server xauth xclip xdotool
     xdpyinfo xprop xwininfo xterm
@@ -23,10 +21,10 @@ let
 in
 pkgsWithGlibc243.stdenv.mkDerivation rec {
   pname = "agent-workspace-linux";
-  version = "0.6.3";
+  version = pkgs.lib.removePrefix "v" release.tag_name;
   src = pkgsWithGlibc243.fetchurl {
-    url = "https://github.com/agent-sh/agent-workspace-linux/releases/download/v${version}/agent-workspace-linux-${release.target}";
-    inherit (release) hash;
+    url = asset.browser_download_url;
+    sha256 = pkgs.lib.removePrefix "sha256:" asset.digest;
   };
   dontUnpack = true;
   dontStrip = true;
@@ -48,7 +46,7 @@ pkgsWithGlibc243.stdenv.mkDerivation rec {
     description = "Private desktop workspaces for agents, controlled through CLI or MCP";
     homepage = "https://github.com/agent-sh/agent-workspace-linux";
     license = pkgs.lib.licenses.mit;
-    platforms = builtins.attrNames releases;
+    platforms = builtins.attrNames targets;
     mainProgram = "agent-workspace-linux";
   };
 }

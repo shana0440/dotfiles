@@ -22,6 +22,10 @@
       url = "https://github.com/opensec-git/Pi-Bolt/releases/latest/download/pi-bolt-darwin-arm64.tar.gz";
       flake = false;
     };
+    agent-workspace-linux-release = {
+      url = "file+https://api.github.com/repos/agent-sh/agent-workspace-linux/releases/latest";
+      flake = false;
+    };
     mei = {
       url = "github:shana0440/mei";
       flake = false;

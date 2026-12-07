@@ -1,5 +1,17 @@
 {
   "nodes": {
+    "agent-workspace-linux-release": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-fXWBEPSk+Kl1esCDMxVUUcUi76QzODz4Xf95qgoO+M4=",
+        "type": "file",
+        "url": "https://api.github.com/repos/agent-sh/agent-workspace-linux/releases/latest"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://api.github.com/repos/agent-sh/agent-workspace-linux/releases/latest"
+      }
+    },
     "crane": {
       "locked": {
         "lastModified": 1793836618,
@@ -171,6 +183,7 @@
     },
     "root": {
       "inputs": {
+        "agent-workspace-linux-release": "agent-workspace-linux-release",
         "eagle-linux": "eagle-linux",
         "herdr-app-release": "herdr-app-release",
         "herdr-core-release": "herdr-core-release",

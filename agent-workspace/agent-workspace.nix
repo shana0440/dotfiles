@@ -1,5 +1,5 @@
-{ pkgs, ... }:
+{ pkgs, inputs, ... }:
 
 {
-  home.packages = [ (import ./package.nix { inherit pkgs; }) ];
+  home.packages = [ (import ./package.nix { inherit pkgs inputs; }) ];
 }
