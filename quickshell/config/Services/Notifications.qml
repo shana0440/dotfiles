@@ -12,6 +12,7 @@ Singleton {
 
     readonly property var notifications: server.trackedNotifications.values
     readonly property int count: notifications.length
+    readonly property var question: notifications.filter(awaitsAnswer).pop() ?? null
     property var preview: null
     property bool previewClosing: false
     readonly property bool previewVisible: preview !== null || previewClosing
@@ -37,6 +38,8 @@ Singleton {
     onSoundEnabledChanged: savedSettings.soundEnabled = soundEnabled
     onListShownChanged: if (listShown) waiting = null
     onHeldChanged: {
+        if (!held && waiting === null && preview === null && question !== null)
+            present(question, true)
         if (held || waiting === null)
             return
         const notification = waiting
@@ -45,11 +48,15 @@ Singleton {
             present(notification)
     }
 
+    function awaitsAnswer(notification) {
+        return notification.expireTimeout === 0 && notification.actions.length > 0
+    }
+
     function isSticky(notification) {
         return notification.expireTimeout === 0 || notification.urgency === NotificationUrgency.Critical
     }
 
-    function present(notification) {
+    function present(notification, quietly = false) {
         const repeat = !previewClosing && samePreview(preview, notification)
         previewCount = repeat ? previewCount + 1 : 1
         preview = notification
@@ -63,7 +70,8 @@ Singleton {
             previewTimer.remaining = previewDuration
             previewTimer.resume()
         }
-        playSound(notification)
+        if (!quietly)
+            playSound(notification)
         received()
         previewRestarted()
         if (repeat)
@@ -82,15 +90,19 @@ Singleton {
     }
 
     function hidePreview() {
+        if (preview !== null && preview === question)
+            return
         previewTimer.stop()
         closeTimer.stop()
         previewPaused = false
         previewClosing = false
         preview = null
+        if (question !== null && !held)
+            present(question, true)
     }
 
-    function dismissPreview() {
-        if (!previewVisible || previewClosing)
+    function dismissPreview(closedBySender = false) {
+        if (!previewVisible || previewClosing || (!closedBySender && preview === question))
             return
         previewTimer.stop()
         previewClosing = true
@@ -249,7 +261,7 @@ Singleton {
 
     Connections {
         target: root.preview
-        function onClosed() { root.dismissPreview() }
+        function onClosed() { root.dismissPreview(true) }
     }
 
     Timer {
