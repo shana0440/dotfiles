@@ -94,6 +94,7 @@ required).
 | `nixos/` | System configuration |
 | [`vpn/`](vpn/README.md), [`file-manager/`](file-manager/README.md), [`eagle/`](eagle/README.md), [`nexon/`](nexon/README.md) | Optional apps |
 | `agent-workspace/` | Isolated X11 desktops for coding agents |
+| `activity-watch/` | ActivityWatch screen time per app and per website in Zen; read it with `screen-time apps` or `screen-time sites`, or open the dashboard at http://localhost:5600 (Linux desktop) |
 | `mei/` | The mei assistant daemon and its `mei` command (Linux desktop) |
 
 ## Desktop shortcuts
