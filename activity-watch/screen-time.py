@@ -9,7 +9,6 @@ from datetime import date, datetime, time, timedelta
 
 SERVER = os.environ.get("ACTIVITYWATCH_URL", "http://127.0.0.1:5600")
 BROWSER_APPS = os.environ.get("SCREEN_TIME_BROWSER_APPS", "zen-beta").split(",")
-WEB_BUCKET = "aw-watcher-web-firefox"
 
 
 def active_window_query(host, confirmed):
@@ -28,10 +27,15 @@ def apps_query(host, confirmed):
     ]
 
 
+def web_buckets_query():
+    buckets = [bucket for bucket in request("buckets/") if bucket.startswith("aw-watcher-web")]
+    return "concat(" + ", ".join(f'flood(query_bucket("{bucket}"))' for bucket in buckets) + ")"
+
+
 def sites_query(host, confirmed):
     return active_window_query(host, confirmed) + [
         f"browser = filter_keyvals(windows, \"app\", {json.dumps(BROWSER_APPS)});",
-        f'web = split_url_events(filter_period_intersect(flood(query_bucket("{WEB_BUCKET}")), browser));',
+        f"web = split_url_events(filter_period_intersect({web_buckets_query()}, browser));",
         'RETURN = sort_by_duration(merge_events_by_keys(web, ["$domain"]));',
     ]
 
