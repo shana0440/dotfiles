@@ -3,6 +3,7 @@
 let
   screenTime = pkgs.writeShellApplication {
     name = "screen-time";
+    runtimeInputs = [ pkgs.glib pkgs.libnotify pkgs.quickshell ];
     text = ''
       exec ${pkgs.python3}/bin/python3 ${./screen-time.py} "$@"
     '';
@@ -21,6 +22,20 @@ in
       PartOf = [ "graphical-session.target" ];
     };
     Service = {
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
+    Install.WantedBy = [ "graphical-session.target" ];
+  };
+
+  systemd.user.services.screen-time-idle = {
+    Unit = {
+      Description = "Ask after each idle period whether it was working time";
+      After = [ "activitywatch.service" "graphical-session.target" ];
+      PartOf = [ "graphical-session.target" ];
+    };
+    Service = {
+      ExecStart = "${screenTime}/bin/screen-time watch-idle";
       Restart = "on-failure";
       RestartSec = 5;
     };
