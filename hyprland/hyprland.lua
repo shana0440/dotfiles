@@ -204,24 +204,93 @@ hl.gesture({
     action = "workspace"
 })
 
-local macShortcutKeycodes = {
-    A = 38, Z = 52, F = 41,
-    S = 39, O = 32, L = 46, T = 28, W = 25,
-}
-local function sendFullKeyPressOutsideBind(mods, key)
+local usKeycodes = {}
+local function addKeycodes(firstEvdevCode, keys)
+    local evdevToXkbOffset = 8
+    for index, key in ipairs(keys) do
+        usKeycodes[key] = firstEvdevCode + index - 1 + evdevToXkbOffset
+    end
+end
+addKeycodes(1, {
+    "escape", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "minus", "equal", "backspace",
+    "tab", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "bracketleft", "bracketright", "return",
+})
+addKeycodes(30, { "a", "s", "d", "f", "g", "h", "j", "k", "l", "semicolon", "apostrophe", "grave" })
+addKeycodes(43, { "backslash", "z", "x", "c", "v", "b", "n", "m", "comma", "period", "slash" })
+addKeycodes(57, { "space" })
+addKeycodes(59, { "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10" })
+addKeycodes(87, { "f11", "f12" })
+addKeycodes(102, { "home", "up", "prior", "left", "right", "end", "down", "next", "insert", "delete" })
+
+local function parseChord(text)
+    local parts = {}
+    for part in text:gmatch("[^+]+") do
+        table.insert(parts, part:match("^%s*(.-)%s*$"))
+    end
+    local key = table.remove(parts):lower()
+    local mods = {}
+    for _, mod in ipairs(parts) do
+        table.insert(mods, mod:upper())
+    end
+    table.sort(mods)
+    return { mods = mods, key = key, id = table.concat(mods, " + ") .. " + " .. key }
+end
+local function sendChordOutsideBind(chord)
+    local keycode = usKeycodes[chord.key]
     hl.timer(function()
-        hl.dispatch(hl.dsp.send_shortcut({ mods = mods, key = "code:" .. macShortcutKeycodes[key] }))
+        hl.dispatch(hl.dsp.send_shortcut({
+            mods = table.concat(chord.mods, " "),
+            key = keycode and "code:" .. keycode or chord.key,
+        }))
     end, { timeout = 1, type = "oneshot" })
-    return { ok = true }
+end
+local function shortcutsById(shortcuts)
+    local byId = {}
+    for from, to in pairs(shortcuts) do
+        byId[parseChord(from).id] = to
+    end
+    return byId
 end
 
-for _, key in ipairs({ "A", "Z", "F", "S", "O", "L", "T", "W" }) do
-    hl.bind(mainMod .. " + " .. key, function()
-        return sendFullKeyPressOutsideBind("CTRL", key)
-    end, { auto_consuming = true })
+local shortcutsInEveryApp = {
+    ["SUPER + A"] = "CTRL + A",
+    ["SUPER + Z"] = "CTRL + Z",
+    ["SUPER + F"] = "CTRL + F",
+    ["SUPER + S"] = "CTRL + S",
+    ["SUPER + O"] = "CTRL + O",
+    ["SUPER + L"] = "CTRL + L",
+    ["SUPER + T"] = "CTRL + T",
+    ["SUPER + W"] = "CTRL + W",
+    ["SUPER + SHIFT + Z"] = "CTRL + SHIFT + Z",
+    ["SUPER + SHIFT + T"] = "CTRL + SHIFT + T",
+}
+local loadedAppShortcuts, shortcutsPerAppClass = pcall(dofile, os.getenv("HOME") .. "/.config/hypr/app-shortcuts.lua")
+if not loadedAppShortcuts then
+    shortcutsPerAppClass = {}
 end
-for _, key in ipairs({ "Z", "T" }) do
-    hl.bind(mainMod .. " + SHIFT + " .. key, function() return sendFullKeyPressOutsideBind("CTRL SHIFT", key) end)
+
+local shortcutsInEveryAppById = shortcutsById(shortcutsInEveryApp)
+local shortcutsPerAppClassById = {}
+local chordsToBind = {}
+for from in pairs(shortcutsInEveryApp) do
+    chordsToBind[parseChord(from).id] = from
+end
+for class, shortcuts in pairs(shortcutsPerAppClass) do
+    shortcutsPerAppClassById[class] = shortcutsById(shortcuts)
+    for from in pairs(shortcuts) do
+        chordsToBind[parseChord(from).id] = from
+    end
+end
+for id, from in pairs(chordsToBind) do
+    hl.bind(from, function()
+        local window = hl.get_active_window()
+        local appShortcuts = window and shortcutsPerAppClassById[window.class] or {}
+        local to = appShortcuts[id] or shortcutsInEveryAppById[id] or from
+        if to ~= "" then
+            sendChordOutsideBind(parseChord(to))
+        end
+        return { ok = true }
+    end, { auto_consuming = true })
 end
 
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd(quickshellIpc("capture", "open")))

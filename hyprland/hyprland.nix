@@ -1,6 +1,8 @@
 { config, lib, pkgs, ... }:
 
 {
+  imports = [ ./app-shortcuts.nix ];
+
   i18n.inputMethod = {
     enable = true;
     type = "fcitx5";

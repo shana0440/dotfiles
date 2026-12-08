@@ -102,7 +102,10 @@ required).
 All bindings are in `hyprland/hyprland.lua`. The main ones:
 
 - `Super+Space`: app launcher. `Super+E`: file manager. `Super+Q`: close window.
-- `Super+C/V/X/A/Z/F/S/O/L/T/W/R` send `Ctrl+` the same key (macOS-style).
+- `Super` acts like macOS `Cmd`, separate from `Ctrl`. keyd turns `Super+C/V/X/R`
+  into the Copy, Paste, Cut and Reload keys. `Super+A/Z/F/S/O/L/T/W` send `Ctrl+`
+  the same key, unless the app's module sets `hyprland.appShortcuts` (see
+  `obsidian.nix`).
 - `Alt+F`: toggle fullscreen. `Ctrl+Up`: workspace overview.
 - Title bar buttons: yellow minimizes, green maximizes, red closes.
   `Super+Alt+M` shows minimized windows; `Alt+Shift+1`…`0` brings one back.
