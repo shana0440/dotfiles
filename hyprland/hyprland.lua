@@ -205,7 +205,7 @@ hl.gesture({
 })
 
 local macShortcutKeycodes = {
-    C = 54, V = 55, X = 53, A = 38, Z = 52, F = 41,
+    A = 38, Z = 52, F = 41,
     S = 39, O = 32, L = 46, T = 28, W = 25, R = 27,
 }
 local function sendFullKeyPressOutsideBind(mods, key)
@@ -214,27 +214,10 @@ local function sendFullKeyPressOutsideBind(mods, key)
     end, { timeout = 1, type = "oneshot" })
     return { ok = true }
 end
-local terminalClipboardClasses = { kitty = true, ["herdr-app"] = true }
-local noKeyboardInteractivity = 0
-local function terminalHasClipboardFocus()
-    local window = hl.get_active_window()
-    if not window or not terminalClipboardClasses[window.class] then
-        return false
-    end
 
-    for _, layer in ipairs(hl.get_layers()) do
-        if layer.mapped and layer.keyboard_interactivity ~= noKeyboardInteractivity then
-            return false
-        end
-    end
-    return true
-end
-
-for _, key in ipairs({ "C", "V", "X", "A", "Z", "F", "S", "O", "L", "T", "W", "R" }) do
+for _, key in ipairs({ "A", "Z", "F", "S", "O", "L", "T", "W", "R" }) do
     hl.bind(mainMod .. " + " .. key, function()
-        local clipboardShortcut = key == "C" or key == "V"
-        local mods = clipboardShortcut and terminalHasClipboardFocus() and "CTRL SHIFT" or "CTRL"
-        return sendFullKeyPressOutsideBind(mods, key)
+        return sendFullKeyPressOutsideBind("CTRL", key)
     end, { auto_consuming = true })
 end
 for _, key in ipairs({ "Z", "T", "R" }) do
@@ -401,17 +384,35 @@ hl.define_submap("windowSwitch", function()
     hl.bind(mainMod .. " + Escape", endWindowSwitch)
 end)
 
-local superTap = { held = false, combined = false }
+local superTap = { held = false, combined = false, keydClipboardChord = false, pendingDashboard = nil }
+local keydSendsClipboardKeyAfterReleasingSuperMs = 50
+local function cancelPendingDashboard()
+    if superTap.pendingDashboard then
+        superTap.pendingDashboard:set_enabled(false)
+        superTap.pendingDashboard = nil
+    end
+end
 hl.bind("Super_L", function()
+    cancelPendingDashboard()
     superTap.held = true
-    superTap.combined = false
+    superTap.combined = superTap.keydClipboardChord
 end, { non_consuming = true })
 hl.bind(mainMod .. " + Super_L", function()
     if superTap.held and not superTap.combined then
-        hl.exec_cmd(quickshellIpc("dashboard", "toggle"))
+        superTap.pendingDashboard = hl.timer(function()
+            superTap.pendingDashboard = nil
+            hl.exec_cmd(quickshellIpc("dashboard", "toggle"))
+        end, { timeout = keydSendsClipboardKeyAfterReleasingSuperMs, type = "oneshot" })
     end
     superTap.held = false
+    superTap.keydClipboardChord = false
 end, { release = true, non_consuming = true })
+for _, key in ipairs({ "XF86Copy", "XF86Paste", "XF86Cut" }) do
+    hl.bind(key, function()
+        cancelPendingDashboard()
+        superTap.keydClipboardChord = true
+    end, { non_consuming = true, ignore_mods = true })
+end
 
 local keysAndButtonsThatCombineWithSuper = {
     "Return", "Tab", "space", "Escape", "BackSpace", "Delete", "Insert", "Home", "End",
