@@ -1,5 +1,5 @@
 local fileManager = "nautilus"
-local menu        = "vicinae toggle"
+local menu        = "vicinae toggle --query ''"
 local mainMod     = "SUPER"
 
 local function quickshellIpc(target, call)
@@ -215,7 +215,7 @@ local function sendFullKeyPressOutsideBind(mods, key)
     return { ok = true }
 end
 local terminalClipboardClasses = { kitty = true, ["herdr-app"] = true }
-local exclusiveKeyboardInteractivity = 1
+local noKeyboardInteractivity = 0
 local function terminalHasClipboardFocus()
     local window = hl.get_active_window()
     if not window or not terminalClipboardClasses[window.class] then
@@ -223,7 +223,7 @@ local function terminalHasClipboardFocus()
     end
 
     for _, layer in ipairs(hl.get_layers()) do
-        if layer.mapped and layer.keyboard_interactivity == exclusiveKeyboardInteractivity then
+        if layer.mapped and layer.keyboard_interactivity ~= noKeyboardInteractivity then
             return false
         end
     end
@@ -434,8 +434,25 @@ for _, key in ipairs(keysAndButtonsThatCombineWithSuper) do
     end, { non_consuming = true, ignore_mods = true })
 end
 
+local function closeLauncherUnlessCursorInside()
+    local cursor = hl.get_cursor_pos()
+    if not cursor then
+        return
+    end
+    for _, layer in ipairs(hl.get_layers({ namespace = "vicinae" })) do
+        local inside = cursor.x >= layer.x and cursor.x < layer.x + layer.w
+            and cursor.y >= layer.y and cursor.y < layer.y + layer.h
+        if layer.mapped and not inside then
+            hl.exec_cmd("vicinae close")
+        end
+    end
+end
+
 for _, button in ipairs({ "mouse:272", "mouse:273", "mouse:274" }) do
-    hl.bind(button, hl.dsp.event("pointerPressed"), { non_consuming = true, ignore_mods = true })
+    hl.bind(button, function()
+        hl.dispatch(hl.dsp.event("pointerPressed"))
+        closeLauncherUnlessCursorInside()
+    end, { non_consuming = true, ignore_mods = true })
 end
 
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))

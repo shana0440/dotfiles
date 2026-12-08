@@ -21,6 +21,9 @@ in
 
   xdg.configFile."vicinae/${managedConfigName}".text = builtins.toJSON {
     search_files_in_root = true;
+    close_on_focus_loss = true;
+    pop_to_root_on_close = true;
+    launcher_window.layer_shell.keyboard_interactivity = "on_demand";
     fallbacks = [ "shortcuts:${googleShortcut.id}" "files:search" ];
   };
 
