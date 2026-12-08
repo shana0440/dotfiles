@@ -1,10 +1,13 @@
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 
 let
   screenTime = pkgs.writeShellApplication {
     name = "screen-time";
     runtimeInputs = [ pkgs.glib pkgs.libnotify pkgs.quickshell ];
     text = ''
+      if [[ ! -v SCREEN_TIME_BROWSER_APPS ]]; then
+        export SCREEN_TIME_BROWSER_APPS=${pkgs.lib.escapeShellArg (config.home.sessionVariables.SCREEN_TIME_BROWSER_APPS or "")}
+      fi
       exec ${pkgs.python3}/bin/python3 ${./screen-time.py} "$@"
     '';
   };
@@ -40,11 +43,6 @@ in
       RestartSec = 5;
     };
     Install.WantedBy = [ "graphical-session.target" ];
-  };
-
-  programs.zen-browser.policies.ExtensionSettings."{ef87d84c-2127-493f-b952-5b4e744245bc}" = {
-    install_url = "https://addons.mozilla.org/firefox/downloads/latest/aw-watcher-web/latest.xpi";
-    installation_mode = "force_installed";
   };
 
   home.packages = [ screenTime ];

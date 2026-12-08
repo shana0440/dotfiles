@@ -17,6 +17,8 @@ let
   };
 in
 {
+  imports = [ ./herdr/activity-watch.nix ];
+
   home.packages = with pkgs; [
     (if hasPiBoltRelease then import ./pi-bolt/package.nix { inherit pkgs inputs; }
      else pi-coding-agent)

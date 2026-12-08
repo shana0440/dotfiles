@@ -158,6 +158,11 @@
       imports = [ ./anki/anki.nix zen-browser.homeModules.beta ];
 
       programs.zen-browser.enable = true;
+      programs.zen-browser.policies.ExtensionSettings."{ef87d84c-2127-493f-b952-5b4e744245bc}" = {
+        install_url = "https://addons.mozilla.org/firefox/downloads/latest/aw-watcher-web/latest.xpi";
+        installation_mode = "force_installed";
+      };
+      home.sessionVariables.SCREEN_TIME_BROWSER_APPS = "zen-beta";
 
       nixpkgs.config.allowUnfree = true;
 

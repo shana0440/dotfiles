@@ -13,11 +13,12 @@ import urllib.request
 from datetime import date, datetime, time, timedelta
 
 SERVER = os.environ.get("ACTIVITYWATCH_URL", "http://127.0.0.1:5600")
-BROWSER_APPS = os.environ.get("SCREEN_TIME_BROWSER_APPS", "zen-beta").split(",")
+BROWSER_APPS = [app for app in os.environ.get("SCREEN_TIME_BROWSER_APPS", "").split(",") if app]
 HOST = socket.gethostname()
 AFK_BUCKET = f"aw-watcher-afk_{HOST}"
 WINDOW_BUCKET = f"aw-watcher-window_{HOST}"
 REVIEW_BUCKET = f"screen-time-review_{HOST}"
+PROJECT_EVENT_TYPE = "screen-time.project"
 SHORTEST_REVIEWED_IDLE = timedelta(minutes=1)
 WATCH_INTERVAL_SECONDS = 2
 
@@ -60,6 +61,60 @@ def apps_query(confirmed):
     return active_window_query(confirmed) + [
         'RETURN = sort_by_duration(merge_events_by_keys(windows, ["app"]));',
     ]
+
+
+def project_buckets():
+    return {
+        bucket: metadata for bucket, metadata in request("buckets/").items()
+        if metadata["type"] == PROJECT_EVENT_TYPE and metadata["hostname"] == HOST
+    }
+
+
+def projects_query(confirmed):
+    buckets = project_buckets()
+    if not buckets:
+        return ["RETURN = [];"]
+    projects = ", ".join(
+        f'filter_period_intersect(query_bucket("{bucket}"), windows)' for bucket in buckets
+    )
+    return active_window_query(confirmed) + [f"RETURN = concat({projects});"]
+
+
+def resolve_projects(events):
+    changes = {}
+    for index, event in enumerate(events):
+        if event["duration"] <= 0:
+            continue
+        changes.setdefault(event_start(event), []).append((index, event))
+        changes.setdefault(event_end(event), []).append((index, None))
+    active = {}
+    resolved = []
+    boundaries = sorted(changes)
+    for start, end in zip(boundaries, boundaries[1:]):
+        for index, event in changes[start]:
+            if event is None:
+                active.pop(index, None)
+            else:
+                active[index] = event
+        roots = [
+            event for event in active.values()
+            if event["data"].get("priority", 0) == 0
+            and (event["data"].get("context") or event["data"].get("project"))
+        ]
+        if not roots:
+            continue
+        root = max(roots, key=event_start)
+        context = root["data"].get("context")
+        candidates = [root] + [
+            event for event in active.values()
+            if context and event["data"].get("context") == context and event["data"].get("priority", 0) > 0
+        ]
+        selected = max(candidates, key=lambda event: (event["data"].get("priority", 0), event_start(event)))
+        resolved.append({
+            "timestamp": start.isoformat(), "duration": (end - start).total_seconds(),
+            "data": {"project": selected["data"].get("project", "")},
+        })
+    return resolved
 
 
 def web_buckets_query():
@@ -109,13 +164,18 @@ def format_duration(seconds):
 
 def usage(view, day, as_json):
     ensure_review_bucket()
-    key = "app" if view == "apps" else "$domain"
-    query = apps_query if view == "apps" else sites_query
+    key, query = {
+        "apps": ("app", apps_query),
+        "sites": ("$domain", sites_query),
+        "projects": ("project", projects_query),
+    }[view]
     start, end = day_bounds(day)
     events = run_query(query(confirmed=True), start, end)
     active_since = unconfirmed_active_since()
     if active_since and start <= active_since < end:
         events += run_query(query(confirmed=False), active_since, end)
+    if view == "projects":
+        events = resolve_projects(events)
 
     seconds = {}
     for event in events:
@@ -298,11 +358,11 @@ def watch_idle():
 def main():
     parser = argparse.ArgumentParser(
         prog="screen-time",
-        description="Active time per app or website, and idle periods, from ActivityWatch.",
+        description="Active time per app, website or project, and idle periods, from ActivityWatch.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    for view in ["apps", "sites"]:
-        command = commands.add_parser(view, help=f"active time per {'app' if view == 'apps' else 'website in Zen'}")
+    for view in ["apps", "sites", "projects"]:
+        command = commands.add_parser(view, help=f"active time: {view}")
         command.add_argument("--day", type=date.fromisoformat, default=date.today(), help="YYYY-MM-DD, default today")
         command.add_argument("--json", action="store_true", help="print [{name, seconds}]")
     idle_command = commands.add_parser("idle", help="list idle periods and whether they count as working")
@@ -314,7 +374,7 @@ def main():
     commands.add_parser("watch-idle", help="ask after each idle period whether it was working time")
     args = parser.parse_args()
 
-    if args.command in ["apps", "sites"]:
+    if args.command in ["apps", "sites", "projects"]:
         usage(args.command, args.day, args.json)
     elif args.command == "idle":
         idle(args.day, args.working, args.away, args.json)
@@ -322,4 +382,5 @@ def main():
         watch_idle()
 
 
-main()
+if __name__ == "__main__":
+    main()
