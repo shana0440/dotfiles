@@ -206,7 +206,7 @@ hl.gesture({
 
 local macShortcutKeycodes = {
     A = 38, Z = 52, F = 41,
-    S = 39, O = 32, L = 46, T = 28, W = 25, R = 27,
+    S = 39, O = 32, L = 46, T = 28, W = 25,
 }
 local function sendFullKeyPressOutsideBind(mods, key)
     hl.timer(function()
@@ -215,12 +215,12 @@ local function sendFullKeyPressOutsideBind(mods, key)
     return { ok = true }
 end
 
-for _, key in ipairs({ "A", "Z", "F", "S", "O", "L", "T", "W", "R" }) do
+for _, key in ipairs({ "A", "Z", "F", "S", "O", "L", "T", "W" }) do
     hl.bind(mainMod .. " + " .. key, function()
         return sendFullKeyPressOutsideBind("CTRL", key)
     end, { auto_consuming = true })
 end
-for _, key in ipairs({ "Z", "T", "R" }) do
+for _, key in ipairs({ "Z", "T" }) do
     hl.bind(mainMod .. " + SHIFT + " .. key, function() return sendFullKeyPressOutsideBind("CTRL SHIFT", key) end)
 end
 
@@ -407,7 +407,7 @@ hl.bind(mainMod .. " + Super_L", function()
     superTap.held = false
     superTap.keydClipboardChord = false
 end, { release = true, non_consuming = true })
-for _, key in ipairs({ "XF86Copy", "XF86Paste", "XF86Cut" }) do
+for _, key in ipairs({ "XF86Copy", "XF86Paste", "XF86Cut", "XF86Reload" }) do
     hl.bind(key, function()
         cancelPendingDashboard()
         superTap.keydClipboardChord = true

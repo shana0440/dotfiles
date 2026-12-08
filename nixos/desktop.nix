@@ -60,6 +60,7 @@ in
         c = "copy";
         v = "paste";
         x = "cut";
+        r = "refresh";
       };
     };
   };
