@@ -5,7 +5,8 @@ Tap `Super` to open the dashboard. `Page Down` / `Page Up` switch tabs,
 `Space` presses one. A notification that arrives while it is open pops up
 when it closes. A notification that never expires and offers buttons (e.g.
 `notify-send -t 0 -A yes=Yes …`) stays in the bar until one is pressed; other
-notifications show over it, then it returns.
+notifications show over it, then it returns. Clear all and its card's close
+button leave it in place.
 
 - **Home:** calendar and the weather from [wttr.in](https://wttr.in), located
   by your public IP. The weather pill left of the bar's clock shows details on

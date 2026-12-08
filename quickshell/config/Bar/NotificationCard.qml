@@ -29,6 +29,7 @@ Rectangle {
         iconSize: 12
         icon: "close"
         tooltip: "Dismiss notification"
+        visible: root.notification && !Services.Notifications.awaitsAnswer(root.notification)
         onClicked: { if (root.notification) root.notification.dismiss() }
     }
 

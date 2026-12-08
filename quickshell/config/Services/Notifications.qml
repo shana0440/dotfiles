@@ -140,7 +140,7 @@ Singleton {
     }
 
     function dismissAll() {
-        const snapshotBeforeDismissMutatesModel = notifications.slice()
+        const snapshotBeforeDismissMutatesModel = notifications.filter(notification => !awaitsAnswer(notification))
         snapshotBeforeDismissMutatesModel.forEach(notification => notification.dismiss())
     }
 
