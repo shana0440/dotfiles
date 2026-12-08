@@ -20,5 +20,11 @@
 
   config.xdg.configFile."hypr/app-shortcuts.lua" = lib.mkIf pkgs.stdenv.isLinux {
     text = "return " + lib.generators.toLua { } config.hyprland.appShortcuts + "\n";
+    onChange = ''
+      hyprctl=/run/current-system/sw/bin/hyprctl
+      if [ -x "$hyprctl" ]; then
+        "$hyprctl" --instance 0 reload >/dev/null 2>&1 || true
+      fi
+    '';
   };
 }
