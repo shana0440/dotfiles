@@ -24,6 +24,7 @@
     ./wallpaper/wallpaper.nix
     ./quickshell/quickshell.nix
     ./screen-capture/screen-capture.nix
+    ./activity-watch/activity-watch.nix
     ./agent-workspace/agent-workspace.nix
   ];
 

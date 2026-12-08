@@ -363,7 +363,7 @@ Item {
                 }
     
                 Components.IconButton {
-                    visible: root.sticky
+                    visible: root.sticky && root.notification !== Services.Notifications.question
                     width: 30
                     height: 30
                     radius: 15

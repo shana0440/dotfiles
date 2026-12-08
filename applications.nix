@@ -70,7 +70,6 @@
         signalInTray
         remmina
         uxplay
-        zen-browser.packages.${pkgs.stdenv.hostPlatform.system}.beta
         inputs.sonora.packages.${pkgs.stdenv.hostPlatform.system}.default
       ] ++ lib.optionals (pkgs.stdenv.hostPlatform.system == "x86_64-linux") [
         inputs.self.packages.x86_64-linux.eagle
@@ -156,7 +155,9 @@
         '';
       };
     in {
-      imports = [ ./anki/anki.nix ];
+      imports = [ ./anki/anki.nix zen-browser.homeModules.beta ];
+
+      programs.zen-browser.enable = true;
 
       nixpkgs.config.allowUnfree = true;
 
