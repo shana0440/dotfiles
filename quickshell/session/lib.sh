@@ -212,7 +212,9 @@ account required $pam_lib/pam_permit.so
 EOF
     cat > "$work/bin/systemctl" <<EOF
 #!/bin/sh
-[ "\$1 \$2" = "--user import-environment" ] && exit 0
+case "\$*" in
+    "--user "*-environment*|"--user "*session.target*) exit 0 ;;
+esac
 exec $(command -v systemctl) "\$@"
 EOF
     chmod +x "$work/bin/systemctl"
