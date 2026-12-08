@@ -52,4 +52,16 @@ in
   };
   environment.etc."hyprland/plugins/hyprbars.so".source = "${hyprbars}/lib/libhyprbars.so";
   security.pam.services.quickshell-lock = { };
+  services.keyd = {
+    enable = true;
+    keyboards.default = {
+      ids = [ "*" ];
+      settings.meta = {
+        c = "copy";
+        v = "paste";
+        x = "cut";
+        r = "refresh";
+      };
+    };
+  };
 }

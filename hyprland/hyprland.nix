@@ -43,6 +43,13 @@
 
   xdg.configFile.fcitx5.recursive = true;
 
+  xdg.dataFile."dbus-1/services/org.fcitx.Fcitx5.service".text = ''
+    [D-BUS Service]
+    Name=org.fcitx.Fcitx5
+    Exec=${config.i18n.inputMethod.package}/bin/fcitx5
+    SystemdService=fcitx5-daemon.service
+  '';
+
   xdg.configFile."hypr/hyprland.lua" = lib.mkIf pkgs.stdenv.isLinux {
     source = config.lib.file.mkOutOfStoreSymlink
       "${config.dotfiles.directory}/hyprland/hyprland.lua";
