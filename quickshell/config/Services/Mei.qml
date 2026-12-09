@@ -14,9 +14,9 @@ Singleton {
     property string configuredName: ""
     readonly property string name: configuredName || "mei"
     readonly property bool renaming: nameWriter.running
-    readonly property string avatar: profile.avatar
+    readonly property string avatar: cachedAvatar.url
     readonly property bool choosingAvatar: avatarPicker.running
-    readonly property string avatarError: avatarPicker.error
+    readonly property string avatarError: avatarPicker.error || cachedAvatar.error
     property var schedules: []
     property string scheduleError: ""
     property string changingSchedule: ""
@@ -423,6 +423,11 @@ Singleton {
             id: profile
             property string avatar: ""
         }
+    }
+
+    CachedImage {
+        id: cachedAvatar
+        source: profile.avatar
     }
 
     ImagePicker {

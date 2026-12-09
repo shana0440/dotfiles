@@ -41,6 +41,7 @@ description: Control the user's Linux desktop (Hyprland and the Quickshell deskt
 | Use the clipboard | `wl-copy`, `wl-paste` |
 | Volume | `quickshell ipc call sound state`, `quickshell ipc call sound setVolume 40`, `quickshell ipc call sound setAppVolume spotify 60` |
 | Input method | `quickshell ipc call inputMethod state`; switch with `quickshell ipc call inputMethod select <name>` using a name from `methods` |
+| Cache an image from a mounted share | `python3 ~/dotfiles/quickshell/config/Services/cache_image.py <path-or-file-uri>` streams cached and refreshed local file URIs |
 | Wi-Fi, Bluetooth | `nmcli`, `bluetoothctl` |
 | Agent usage limits | `agent-usage` |
 | Screen time per app or website | `screen-time apps` or `screen-time sites`; add `--day YYYY-MM-DD` for another day and `--json` for `[{name, seconds}]`. Time with no keyboard or mouse input for 3 minutes is an idle period; when it starts, a notification asks "Are you still there?" and the period counts only if the user answers Yes (a locked screen counts as away). `screen-time idle` lists today's idle periods and answers; `screen-time idle --working HH:MM` or `--away HH:MM` changes the one starting then. Raw events and queries: the ActivityWatch REST API at `http://127.0.0.1:5600/api/0/`. Check tracking with `systemctl --user status activitywatch activitywatch-watcher-awatcher screen-time-idle` |

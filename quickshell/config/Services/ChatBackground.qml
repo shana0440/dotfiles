@@ -7,11 +7,11 @@ Singleton {
     id: root
 
     readonly property string defaultImage: Qt.resolvedUrl("../Phone/backgrounds/default.jpg")
-    readonly property string customImage: saved.custom
+    readonly property string customImage: cachedImage.url
     readonly property bool usingCustom: saved.useCustom && saved.custom !== ""
     readonly property string image: usingCustom ? customImage : defaultImage
     readonly property bool choosing: picker.running
-    readonly property string error: picker.error
+    readonly property string error: picker.error || cachedImage.error
 
     function useDefault() { saved.useCustom = false }
     function useCustom() {
@@ -32,6 +32,11 @@ Singleton {
             property string custom: ""
             property bool useCustom: false
         }
+    }
+
+    CachedImage {
+        id: cachedImage
+        source: saved.custom
     }
 
     ImagePicker {

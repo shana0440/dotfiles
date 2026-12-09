@@ -12,6 +12,7 @@ singleton Sound 1.0 Sound.qml
 SavedTheme 1.0 SavedTheme.qml
 singleton Mei 1.0 Mei.qml
 ImagePicker 1.0 ImagePicker.qml
+CachedImage 1.0 CachedImage.qml
 singleton ChatBackground 1.0 ChatBackground.qml
 singleton LinkPreviews 1.0 LinkPreviews.qml
 MeiConfig 1.0 MeiConfig.qml
