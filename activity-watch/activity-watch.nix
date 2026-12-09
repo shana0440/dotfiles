@@ -22,13 +22,13 @@ in
   systemd.user.services.activitywatch-watcher-awatcher = {
     Unit = {
       After = [ "graphical-session.target" ];
-      PartOf = [ "graphical-session.target" ];
+      PartOf = [ "hyprland-clients.target" ];
     };
     Service = {
       Restart = "on-failure";
       RestartSec = 5;
     };
-    Install.WantedBy = [ "graphical-session.target" ];
+    Install.WantedBy = [ "hyprland-clients.target" ];
   };
 
   systemd.user.services.screen-time-idle = {

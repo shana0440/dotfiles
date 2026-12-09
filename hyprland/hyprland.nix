@@ -43,6 +43,15 @@
     })
   ];
 
+  systemd.user.targets.hyprland-clients = {
+    Unit = {
+      Description = "Services restarted with each Hyprland instance";
+      After = [ "graphical-session.target" ];
+      PartOf = [ "graphical-session.target" ];
+    };
+    Install.WantedBy = [ "graphical-session.target" ];
+  };
+
   xdg.configFile.fcitx5.recursive = true;
 
   xdg.dataFile."dbus-1/services/org.fcitx.Fcitx5.service".text = ''

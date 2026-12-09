@@ -46,8 +46,9 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("quickshell")
     sendAutostartWindowsToSpecialWorkspace()
     hl.exec_cmd("env " .. autostartMarker .. " app-autostart")
-    hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP"
-        .. " && systemctl --user restart " .. servicesWithoutGraphicalSessionTarget)
+    hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE"
+        .. " && systemctl --user restart " .. servicesWithoutGraphicalSessionTarget
+        .. " && systemctl --user restart hyprland-clients.target")
 end)
 
 hl.env("XCURSOR_THEME", "Notwaita-Black")

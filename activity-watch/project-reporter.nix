@@ -20,13 +20,13 @@ in
     Unit = {
       Description = description;
       After = [ "activitywatch.service" "graphical-session.target" ];
-      PartOf = [ "graphical-session.target" ];
+      PartOf = [ "hyprland-clients.target" ];
     };
     Service = {
       ExecStart = "${package}/bin/${name} watch";
       Restart = "on-failure";
       RestartSec = 5;
     };
-    Install.WantedBy = [ "graphical-session.target" ];
+    Install.WantedBy = [ "hyprland-clients.target" ];
   };
 }
