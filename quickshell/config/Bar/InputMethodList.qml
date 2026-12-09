@@ -11,7 +11,9 @@ Item {
 
     property bool active: false
     property var inputItem: null
-    readonly property bool available: inputItem?.hasMenu === true
+    readonly property bool available: Services.InputMethod.available
+    readonly property bool hasTrayMenu: inputItem?.hasMenu === true
+    readonly property var methods: hasTrayMenu ? inputEntries : Services.InputMethod.methods
     readonly property bool japanese: Services.InputMethod.icon.startsWith("fcitx_mozc")
     property var inputEntries: inputMenu.children.values.filter(entry => entry.buttonType === QsMenuButtonType.RadioButton)
     readonly property var mozcMenu: inputMenu.children.values.find(entry => entry.icon.endsWith("/fcitx_mozc_tool")) ?? null
@@ -109,7 +111,7 @@ Item {
 
     QsMenuOpener {
         id: inputMenu
-        menu: root.active && root.available ? root.inputItem.menu : null
+        menu: root.active && root.hasTrayMenu ? root.inputItem.menu : null
     }
     QsMenuOpener {
         id: kanaMenu
@@ -139,7 +141,7 @@ Item {
         width: content.width
         height: 40
         radius: 8
-        enabled: root.available && (entry?.enabled ?? false)
+        enabled: root.available && (methodName !== "" || (entry?.enabled ?? false))
         opacity: enabled ? 1 : 0.4
         color: selected || mouse.containsMouse || activeFocus || pointed
             ? Theme.Colors.highlight : Theme.Colors.transparent
@@ -196,8 +198,8 @@ Item {
             font.family: Theme.Fonts.family
             font.weight: Theme.Fonts.weight
             width: parent.width
-            visible: !root.available || root.inputEntries.length === 0
-            text: !root.inputItem ? "Fcitx5 unavailable" : !root.available ? "Input menu unavailable" : "Loading input methods…"
+            visible: !root.available || root.methods.length === 0
+            text: !root.available ? "Fcitx5 unavailable" : "Loading input methods…"
             textFormat: Text.PlainText
             color: Theme.Colors.muted
             font.pixelSize: 13
@@ -206,13 +208,13 @@ Item {
 
         Repeater {
             id: inputRepeater
-            model: root.inputEntries
+            model: root.methods
             Choice {
                 required property var modelData
                 required property int index
                 cursorIndex: 1 + index
                 entry: modelData
-                methodName: Services.InputMethod.order[index] ?? ""
+                methodName: modelData.name ?? Services.InputMethod.order[index] ?? ""
                 selected: Services.InputMethod.name === methodName
             }
         }

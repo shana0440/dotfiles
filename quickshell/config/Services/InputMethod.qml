@@ -14,7 +14,9 @@ Singleton {
     readonly property string trayIcon: inputItem?.icon.replace("image://icon/", "") ?? ""
     readonly property string icon: iconOf(name)
 
+    property bool available: false
     property string name: "keyboard-us"
+    property var methods: []
     property string mozcIcon: "fcitx_mozc_hiragana"
     property var order: ["keyboard-us", "mozc", "chewing"]
 
@@ -24,7 +26,10 @@ Singleton {
         else
             Qt.callLater(refreshCurrent)
     }
-    Component.onCompleted: Qt.callLater(refreshCurrent)
+    Component.onCompleted: {
+        Qt.callLater(refreshCurrent)
+        groupQuery.running = true
+    }
     onTrayIconChanged: {
         if (trayIcon.startsWith("fcitx_mozc_"))
             mozcIcon = trayIcon
@@ -54,11 +59,18 @@ Singleton {
     }
 
     function refreshCurrent() {
-        if (pickerOpen) return
+        if (pickerOpen && available) return
         if (currentQuery.running)
             currentQuery.refreshPending = true
         else
             currentQuery.running = true
+    }
+
+    Timer {
+        interval: 1000
+        running: true
+        repeat: true
+        onTriggered: root.refreshCurrent()
     }
 
     Process {
@@ -74,14 +86,19 @@ Singleton {
             "/controller", "org.fcitx.Fcitx.Controller1", "CurrentInputMethod"]
         stdout: StdioCollector {
             onStreamFinished: {
-                if (root.pickerOpen)
-                    return
                 try {
                     const name = JSON.parse(text).data[0]
-                    if (name)
-                        root.name = name
+                    if (typeof name === "string") {
+                        root.available = true
+                        if (name && !root.pickerOpen)
+                            root.name = name
+                    }
                 } catch (error) {}
             }
+        }
+        onExited: code => {
+            if (code !== 0)
+                root.available = false
         }
     }
 
@@ -95,8 +112,16 @@ Singleton {
             onStreamFinished: {
                 try {
                     const names = JSON.parse(text).data[1].map(entry => entry[0])
-                    if (names.length > 0)
+                    if (names.length > 0) {
+                        root.available = true
                         root.order = names
+                        root.methods = names.map(name => ({
+                            name: name,
+                            text: name === "keyboard-us" ? "English (US)"
+                                : name === "mozc" ? "Japanese (Mozc)"
+                                : name === "chewing" ? "Traditional Chinese (Chewing)" : name
+                        }))
+                    }
                 } catch (error) {}
             }
         }
@@ -105,5 +130,10 @@ Singleton {
     IpcHandler {
         target: "inputMethod"
         function selected(name: string): void { root.selected(name) }
+        function select(name: string): void { root.select(name) }
+        function state(): string {
+            return JSON.stringify({ available: root.available, name: root.name, icon: root.icon,
+                methods: root.methods, trayAvailable: root.inputItem !== null })
+        }
     }
 }

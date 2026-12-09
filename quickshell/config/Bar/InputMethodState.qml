@@ -5,6 +5,7 @@ QtObject {
     id: root
 
     readonly property var inputItem: Services.InputMethod.inputItem
+    readonly property bool available: Services.InputMethod.available
     readonly property var states: ({
         "input-keyboard-symbolic": ["EN", "English"],
         "input-keyboard": ["EN", "English"],
@@ -18,6 +19,6 @@ QtObject {
         "fcitx-chewing": ["注音", "Traditional Chinese · Zhuyin"]
     })
     readonly property var stateInfo: states[Services.InputMethod.icon] ?? null
-    readonly property string label: !inputItem ? "IM?" : stateInfo?.[0] ?? "IM"
-    readonly property string description: !inputItem ? "Fcitx5 unavailable" : stateInfo?.[1] ?? "Input method"
+    readonly property string label: !available ? "IM?" : stateInfo?.[0] ?? "IM"
+    readonly property string description: !available ? "Fcitx5 unavailable" : stateInfo?.[1] ?? "Input method"
 }

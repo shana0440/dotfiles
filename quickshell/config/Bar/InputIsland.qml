@@ -28,7 +28,7 @@ Components.MergeableCircle {
         anchors.centerIn: parent
         text: inputMethod.label
         textFormat: Text.PlainText
-        opacity: inputMethod.inputItem ? 1 : 0.5
+        opacity: inputMethod.available ? 1 : 0.5
         color: Theme.Colors.foreground
         font.family: Theme.Fonts.family
         font.weight: Theme.Fonts.weight
