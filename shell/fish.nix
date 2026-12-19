@@ -8,6 +8,7 @@
 
   programs.fzf = {
     enableFishIntegration = true;
+    fileWidgetOptions = [ "--walker-skip=.git,node_modules,.venv,.svelte-kit,.vercel,.direnv" ];
   };
   programs.direnv.enableFishIntegration = true;
 
