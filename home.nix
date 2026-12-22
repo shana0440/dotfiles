@@ -13,6 +13,7 @@
     ./bittorrent.nix
     ./obsidian.nix
     (import ./applications.nix).homeManager
+    ./browser.nix
     ./spotify/spotify.nix
     (import ./vpn/vpn.nix).homeManager
     ./kitty/kitty.nix
