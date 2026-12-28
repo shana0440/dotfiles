@@ -36,6 +36,7 @@ home:
 
 home-linux:
 	home-manager $(NIX_FLAGS) switch --flake "$(DOTFILES)#$(or $(HOME_CONFIG),kwguo-$(NIX_ARCH)-linux)"
+	systemctl --user restart rex
 
 home-mac:
 	home-manager $(NIX_FLAGS) switch --flake "$(DOTFILES)#$(or $(HOME_CONFIG),kwguo-$(NIX_ARCH)-darwin)"
