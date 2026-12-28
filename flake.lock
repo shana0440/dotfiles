@@ -222,6 +222,7 @@
         "pi-roam-manifest": "pi-roam-manifest",
         "sonora": "sonora",
         "spicetify-nix": "spicetify-nix",
+        "tern-release": "tern-release",
         "zen-browser": "zen-browser"
       }
     },
@@ -301,6 +302,18 @@
         "owner": "nix-systems",
         "repo": "default",
         "type": "github"
+      }
+    },
+    "tern-release": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-LzVzaiKz57fr+p3Icy93bDuOuVKjuregJo5l26K+Yqc=",
+        "type": "file",
+        "url": "https://build.stencil.so/api/products/tern/latest/linux-x86_64?channel=stable"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://build.stencil.so/api/products/tern/latest/linux-x86_64?channel=stable"
       }
     },
     "zen-browser": {

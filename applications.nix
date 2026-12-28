@@ -74,6 +74,7 @@
         inputs.self.packages.x86_64-linux.eagle
         inputs.self.packages.x86_64-linux.eagle-media-preview
         (import ./nexon/package.nix { inherit pkgs; })
+        (import ./tern/package.nix { inherit pkgs inputs; })
       ];
       supported = pkg: lib.meta.availableOn pkgs.stdenv.hostPlatform pkg;
 

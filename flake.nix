@@ -26,6 +26,10 @@
       url = "file+https://dl.earendil.com/pi-roam/stable/manifest.json";
       flake = false;
     };
+    tern-release = {
+      url = "file+https://build.stencil.so/api/products/tern/latest/linux-x86_64?channel=stable";
+      flake = false;
+    };
     agent-workspace-linux-x64 = {
       url = "file+https://github.com/agent-sh/agent-workspace-linux/releases/latest/download/agent-workspace-linux-x86_64-unknown-linux-gnu";
       flake = false;
@@ -99,6 +103,11 @@
 
         x86_64-linux.eagle-media-preview = nixpkgs.legacyPackages.x86_64-linux.callPackage ./eagle/media-preview.nix {
           inherit (inputs.self.packages.x86_64-linux) eagle;
+        };
+
+        x86_64-linux.tern = import ./tern/package.nix {
+          pkgs = nixpkgs.legacyPackages.x86_64-linux;
+          inherit inputs;
         };
 
         x86_64-linux.nexon-launcher = import ./nexon/package.nix {
