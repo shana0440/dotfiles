@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 
 
-parser = argparse.ArgumentParser(description="Read or change Pi-Bolt's fullscreen exit output.")
+parser = argparse.ArgumentParser(description="Read or change Pi's fullscreen exit output.")
 parser.add_argument("mode", nargs="?", choices=("resume-hint", "transcript"))
 args = parser.parse_args()
 agent_dir = Path(os.environ.get("PI_CODING_AGENT_DIR", "~/.pi/agent")).expanduser()

@@ -10,16 +10,20 @@
       url = "file+https://releases.herdr.dev/core/latest.json";
       flake = false;
     };
-    pi-bolt-linux-x64 = {
-      url = "https://github.com/opensec-git/Pi-Bolt/releases/latest/download/pi-bolt-linux-x64-baseline.tar.gz";
+    pi-linux-x64 = {
+      url = "https://github.com/earendil-works/pi/releases/latest/download/pi-linux-x64.tar.gz";
       flake = false;
     };
-    pi-bolt-linux-arm64 = {
-      url = "https://github.com/opensec-git/Pi-Bolt/releases/latest/download/pi-bolt-linux-arm64.tar.gz";
+    pi-linux-arm64 = {
+      url = "https://github.com/earendil-works/pi/releases/latest/download/pi-linux-arm64.tar.gz";
       flake = false;
     };
-    pi-bolt-darwin-arm64 = {
-      url = "https://github.com/opensec-git/Pi-Bolt/releases/latest/download/pi-bolt-darwin-arm64.tar.gz";
+    pi-darwin-x64 = {
+      url = "https://github.com/earendil-works/pi/releases/latest/download/pi-darwin-x64.tar.gz";
+      flake = false;
+    };
+    pi-darwin-arm64 = {
+      url = "https://github.com/earendil-works/pi/releases/latest/download/pi-darwin-arm64.tar.gz";
       flake = false;
     };
     pi-roam-manifest = {
@@ -84,19 +88,12 @@
       ] (system: import ./agents/herdr/packages.nix {
         pkgs = nixpkgs.legacyPackages.${system};
         inherit inputs;
+      } // {
+        pi = import ./agents/pi/package.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          inherit inputs;
+        };
       })) {
-        x86_64-linux.pi-bolt = import ./agents/pi-bolt/package.nix {
-          pkgs = nixpkgs.legacyPackages.x86_64-linux;
-          inherit inputs;
-        };
-        aarch64-linux.pi-bolt = import ./agents/pi-bolt/package.nix {
-          pkgs = nixpkgs.legacyPackages.aarch64-linux;
-          inherit inputs;
-        };
-        aarch64-darwin.pi-bolt = import ./agents/pi-bolt/package.nix {
-          pkgs = nixpkgs.legacyPackages.aarch64-darwin;
-          inherit inputs;
-        };
 
         x86_64-linux.eagle = (import nixpkgs {
           system = "x86_64-linux";

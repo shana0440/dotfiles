@@ -124,7 +124,7 @@ def terminate(signum, _frame):
 
 
 def main():
-    pi = Path(__file__).resolve().parent.parent / "lib/pi-bolt/pi"
+    pi = Path(__file__).resolve().parent.parent / "lib/pi/pi"
     argv = [str(pi), *sys.argv[1:]]
     if not use_kitty_passthrough(sys.argv[1:]):
         os.execv(pi, argv)

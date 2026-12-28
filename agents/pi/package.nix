@@ -3,15 +3,16 @@
 let
   inherit (pkgs) lib stdenv;
   sources = {
-    x86_64-linux = inputs.pi-bolt-linux-x64;
-    aarch64-linux = inputs.pi-bolt-linux-arm64;
-    aarch64-darwin = inputs.pi-bolt-darwin-arm64;
+    x86_64-linux = inputs.pi-linux-x64;
+    aarch64-linux = inputs.pi-linux-arm64;
+    x86_64-darwin = inputs.pi-darwin-x64;
+    aarch64-darwin = inputs.pi-darwin-arm64;
   };
   src = sources.${stdenv.hostPlatform.system};
 in
 stdenv.mkDerivation {
-  pname = "pi-bolt";
-  version = builtins.elemAt (lib.splitString " " (builtins.readFile "${src}/pi-bolt.txt")) 1;
+  pname = "pi";
+  version = (lib.importJSON "${src}/package.json").version;
   inherit src;
 
   nativeBuildInputs = lib.optionals stdenv.isLinux [ pkgs.autoPatchelfHook ];
@@ -26,20 +27,19 @@ stdenv.mkDerivation {
 
   installPhase = ''
     runHook preInstall
-    mkdir -p "$out/lib/pi-bolt" "$out/bin"
-    cp -r . "$out/lib/pi-bolt/"
-    chmod +x "$out/lib/pi-bolt/pi"
+    mkdir -p "$out/lib/pi" "$out/bin"
+    cp -r . "$out/lib/pi/"
+    chmod +x "$out/lib/pi/pi"
     substitute ${./launcher.py} "$out/bin/pi" --replace-fail '@python@' '${pkgs.python3}/bin/python3'
     chmod +x "$out/bin/pi"
-    ln -s pi "$out/bin/pi-bolt"
     runHook postInstall
   '';
 
   meta = {
-    description = "Pi coding agent compiled ahead of time to a native executable";
-    homepage = "https://github.com/opensec-git/Pi-Bolt";
+    description = "Pi coding agent";
+    homepage = "https://github.com/earendil-works/pi";
     license = lib.licenses.mit;
     platforms = builtins.attrNames sources;
-    mainProgram = "pi-bolt";
+    mainProgram = "pi";
   };
 }

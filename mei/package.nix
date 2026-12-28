@@ -24,7 +24,7 @@ pkgs.stdenv.mkDerivation {
   '';
 
   meta = {
-    description = "Personal assistant daemon driven by Pi-Bolt";
+    description = "Personal assistant daemon driven by Pi";
     homepage = "https://github.com/shana0440/mei";
     mainProgram = "mei";
   };
