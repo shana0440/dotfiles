@@ -35,6 +35,7 @@ description: Control the user's Linux desktop (Hyprland and the Quickshell deskt
 | Shuffle the wallpaper every 5 minutes | `quickshell ipc call wallpaperShuffle on`, `off`, or `toggle`; `next` changes it now; read it with `wallpaperShuffle state` |
 | Take a screenshot or record | `screen-capture-screenshot full`, `screen-capture-record full <monitor>`, `screen-capture-record stop` |
 | Change the capture toolbar selection | `quickshell ipc call capture open`, then use `capture selectTarget <full\|window\|region>` and `capture selectKind <screenshot\|recording>` with `quickshell ipc call`; read the selection with `capture state` |
+| Run terminals in the Rex server | `rex ls`, `rex new <label> -- <command>`, `rex capture -b <block>`, `rex server status`; run `rex --help` for the rest. Clients connect with `rex -S ssh://kwguo@<host> ls`. Check the server with `systemctl --user status rex` and `journalctl --user -u rex` |
 | Show the user something | `notify-send '<title>' '<body>'` |
 | Start, resume, or pause Pomodoro | `quickshell ipc call pomodoro start` (current phase) or `quickshell ipc call pomodoro pause`; check `pomodoro state` |
 | Turn notification sounds on or off | `quickshell ipc call notifications sound true` or `quickshell ipc call notifications sound false` |

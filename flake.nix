@@ -38,6 +38,10 @@
       url = "file+https://github.com/agent-sh/agent-workspace-linux/releases/latest/download/agent-workspace-linux-aarch64-unknown-linux-gnu";
       flake = false;
     };
+    rex = {
+      url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     mei = {
       url = "github:shana0440/mei";
       flake = false;

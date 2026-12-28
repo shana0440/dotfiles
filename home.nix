@@ -8,6 +8,7 @@
     ./agents/agents.nix
     ./mei/mei.nix
     ./tmux/tmux.nix
+    ./rex/rex.nix
     ./shell/shell.nix
     ./programs.nix
     ./bittorrent.nix
