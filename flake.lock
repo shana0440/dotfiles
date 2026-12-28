@@ -193,6 +193,18 @@
         "url": "https://github.com/opensec-git/Pi-Bolt/releases/latest/download/pi-bolt-linux-x64-baseline.tar.gz"
       }
     },
+    "pi-roam-manifest": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-LQhwO7ROf8U/ceNsc5iIqrcpE2ABrflXlIFrUWpt4MY=",
+        "type": "file",
+        "url": "https://dl.earendil.com/pi-roam/stable/manifest.json"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://dl.earendil.com/pi-roam/stable/manifest.json"
+      }
+    },
     "root": {
       "inputs": {
         "agent-workspace-linux-arm64": "agent-workspace-linux-arm64",
@@ -207,6 +219,7 @@
         "pi-bolt-darwin-arm64": "pi-bolt-darwin-arm64",
         "pi-bolt-linux-arm64": "pi-bolt-linux-arm64",
         "pi-bolt-linux-x64": "pi-bolt-linux-x64",
+        "pi-roam-manifest": "pi-roam-manifest",
         "sonora": "sonora",
         "spicetify-nix": "spicetify-nix",
         "zen-browser": "zen-browser"

@@ -22,6 +22,7 @@ in
   home.packages = with pkgs; [
     (if hasPiBoltRelease then import ./pi-bolt/package.nix { inherit pkgs inputs; }
      else pi-coding-agent)
+    (import ./pi-roam/package.nix { inherit pkgs inputs; })
     agentUsage
     piBoltExitOutput
   ] ++ pkgs.lib.attrValues herdr;

@@ -22,6 +22,10 @@
       url = "https://github.com/opensec-git/Pi-Bolt/releases/latest/download/pi-bolt-darwin-arm64.tar.gz";
       flake = false;
     };
+    pi-roam-manifest = {
+      url = "file+https://dl.earendil.com/pi-roam/stable/manifest.json";
+      flake = false;
+    };
     agent-workspace-linux-x64 = {
       url = "file+https://github.com/agent-sh/agent-workspace-linux/releases/latest/download/agent-workspace-linux-x86_64-unknown-linux-gnu";
       flake = false;
