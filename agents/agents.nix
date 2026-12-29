@@ -30,6 +30,8 @@ in
       ${piExitOutput}/bin/pi-exit-output resume-hint
   '';
 
+  home.file.".pi/agent/AGENTS.md".source = ./AGENTS.md;
+
   xdg.configFile."herdr-app/keys.json" = pkgs.lib.mkIf (herdr ? herdr-app) {
     source = ./herdr/keys.json;
   };
